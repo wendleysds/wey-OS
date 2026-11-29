@@ -1,9 +1,9 @@
-#ifndef _CLIB_STDBOOL_H
-#define _CLIB_STDBOOL_H
+#ifndef _UAPI_STDBOOL_H
+#define _UAPI_STDBOOL_H
 
 #ifndef __cplusplus
-#define bool _Bool
-#define true 1
+#define bool  _Bool
+#define true  1
 #define false 0
 #endif
 

@@ -9,6 +9,7 @@
 #include <sys/time.h>
 
 #include <uapi/dirent.h>
+#include <uapi/bits/fcntl.h>
 
 #define FMODE_READ   (1 << 0)
 #define FMODE_WRITE  (1 << 2)
