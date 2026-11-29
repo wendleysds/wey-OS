@@ -189,7 +189,7 @@ all: bzImage
 $(BUILD_DIRS):
 	$(Q)mkdir -p $@
 
-.PHONY: $(core-builtins) chksyscalls isoimage cdrom clean
+.PHONY: $(core-builtins) chksyscalls isoimage cdrom clean libc libc-clean
 
 $(core-builtins): chksyscalls $(BUILD_DIRS)
 	$(Q)$(MAKE) $(build)=$(patsubst $(OBJ_DIR)/%built-in.o,%,$@)
@@ -208,6 +208,9 @@ libc:
 		$(srcroot)/clib/include \
 		$(srctree)/include/uapi \
 		$(BUILD_DIR)/lib/include
+
+libc-clean:
+	$(Q)$(MAKE) clean -C $(srcroot)/clib
 
 chksyscalls:
 	@echo "  CALL       $(srcroot)/scripts/chksyscalls.sh"
