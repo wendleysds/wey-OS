@@ -200,6 +200,15 @@ isoimage:
 cdrom:
 	@echo "not supported yet"
 
+libc:
+	$(Q)$(MAKE) -C $(srcroot)/clib
+	$(Q)mkdir -p $(BUILD_DIR)/lib
+	$(Q)cp $(srcroot)/clib/build/libc.a $(BUILD_DIR)/lib/libc.a
+	$(Q)python3 $(srcroot)/scripts/merge_libc_headers.py \
+		$(srcroot)/clib/include \
+		$(srctree)/include/uapi \
+		$(BUILD_DIR)/lib/include
+
 chksyscalls:
 	@echo "  CALL       $(srcroot)/scripts/chksyscalls.sh"
 	$(srcroot)/scripts/chksyscalls.sh \

@@ -1,7 +1,7 @@
 #ifndef _CLIB_TIME_H
 #define _CLIB_TIME_H
 
-#include <sys/types.h>
+#include_next <sys/time.h>
 
 #ifndef NULL
 #define NULL ((void*)0)
@@ -18,12 +18,8 @@ typedef long clock_t;
 typedef long long timer_t;
 
 typedef long suseconds_t;
-typedef long long time_t;
 
-typedef struct timespec {
-	time_t    tv_sec;
-	long long tv_nsec;
-} timespec;
+typedef struct timespec timespec;
 
 typedef struct tm {
     int tm_sec;   // Seconds [0,60].
