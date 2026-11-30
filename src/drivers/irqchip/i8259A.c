@@ -144,19 +144,19 @@ void pit_wait_oneshot_ch2(void) {
 }
 
 static void pic_send_eoi(struct irq_desc* desc) {
-	int hwirq = desc->hwirq;
+    int irq = desc->irq;
 
-    if (hwirq == 7) {
+    if (irq == 7) {
         _irq7_handler();
         return;
     }
 
-    if (hwirq == 15) {
+    if (irq == 15) {
         _irq15_handler();
         return;
     }
 
-    if (hwirq >= 8) {
+    if (irq >= 8) {
         pic_send_cmd_eoi(&slave);
     }
 
@@ -164,22 +164,22 @@ static void pic_send_eoi(struct irq_desc* desc) {
 }
 
 static void pic_mask(struct irq_desc* desc) {
-	int hwline = desc->hwirq;
+    int irq = desc->irq;
 
-    if (hwline < 8) {
-        pic_mask_irq(&master, hwline);
+    if (irq < 8) {
+        pic_mask_irq(&master, irq);
     } else {
-        pic_mask_irq(&slave, hwline - 8);
+        pic_mask_irq(&slave, irq - 8);
     }
 }
 
 static void pic_unmask(struct irq_desc* desc) {
-	int hwline = desc->hwirq;
+    int irq = desc->irq;
 
-    if (hwline < 8) {
-        pic_unmask_irq(&master, hwline);
+    if (irq < 8) {
+        pic_unmask_irq(&master, irq);
     } else {
-        pic_unmask_irq(&slave, hwline - 8);
+        pic_unmask_irq(&slave, irq - 8);
     }
 }
 
