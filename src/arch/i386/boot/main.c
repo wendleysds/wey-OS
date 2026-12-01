@@ -13,6 +13,9 @@
 
 extern char _brk[];
 
+extern void init_serial(void);
+extern int interrupts_disabled;
+
 /*
 * Main module for the real-mode kernel code
 */
@@ -70,7 +73,9 @@ void main(){
 	const struct boot_tag* tags[] = { 0,0,0,0 };
 	int tag_pos = 0;
 
-	printf("Starting Real Mode kernel\n");
+	init_serial();
+
+	printf("Real Mode Stub\n");
 
 	struct boot_tag_video video;
 	memset(&video, 0x0, sizeof(struct boot_tag_video));
@@ -106,18 +111,22 @@ void main(){
 	const struct boot_tag end = {.type = BOOT_TAG_END, .size = sizeof(struct boot_tag)};
 	tags[tag_pos++] = &end;
 
+	printf("Building header...\n");
 	build_boot_header(&boot_header, tags, ARRAY_SIZE(tags));
 
-	if(IS_ERR_VALUE(enable_a20())){
+	if(enable_a20() > 0){
 		printf("Failed to enable A20 line!\n");
 		while(1) asm volatile ("hlt");
 	}
+
+	interrupts_disabled = 1;
 
 	// mask all interrupts
 	outb_p(0xFF, 0x21);
 	outb_p(0xFF, 0xA1);
 
 	// setup idt
+	printf("Loading IDT...\n");
 	static const struct gdt_descriptor idt_null = {0, 0};
 	asm volatile ("lidt %0" :: "m"(idt_null) : "memory");
 
@@ -132,8 +141,10 @@ void main(){
 	gdt_descriptor.size = sizeof(gdt) - 1;
 	gdt_descriptor.addr = (uintptr_t)gdt + (ds() << 4);
 
+	printf("Loading GDT...\n");
 	gdt_load(&gdt_descriptor);
 
+	printf("Jumping to protected mode...\n");
 	go_to_protect_mode(
 		setup.code32_start,
 		(uint32_t)&boot_header + (ds() << 4)

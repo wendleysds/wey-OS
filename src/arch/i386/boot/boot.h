@@ -6,7 +6,6 @@
 #include <def/compile.h>
 #include <stdint.h>
 #include <stddef.h>
-#include <stdarg.h>
 
 #define SEG(ptr) (uint16_t)(((uint32_t)(ptr) >> 4) & 0xFFFF)
 #define OFF(ptr) (uint16_t)((uint32_t)(ptr) & 0xF)
@@ -133,11 +132,8 @@ int enable_a20();
 int acpi_find_rsdp(struct boot_tag_acpi* acpi);
 
 // stdio
-void putchar(int c);
-void puts(const char* restrict s);
-int vsprintf(char* restrict buf, const char* restrict fmt, va_list args);
-int sprintf(char* restrict buf, const char* restrict fmt, ...);
-int printf(const char* restrict fmt, ...);
+void putc(int c);
+void printf(const char* restrict fmt, ...);
 
 // pm
 void __no_return __regparm(3) go_to_protect_mode(uint32_t entry_point, uint32_t boot_header);
