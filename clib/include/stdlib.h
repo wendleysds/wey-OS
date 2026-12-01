@@ -6,7 +6,7 @@
 #define EXIT_FAILURE 1
 #define EXIT_SUCCESS 0
 
-#define RAND_MAX (2147483647)
+#define RAND_MAX (0x7FFFFFFF)
 
 #ifndef NULL
 #define NULL ((void *)0)
@@ -209,9 +209,21 @@ float strtof(const char *str, char **endptr);
 /*
 qsort()     Ordena um array usando um comparador.
 bsearch()   Busca um elemento em um array ordenado.
-rand()      Gera números pseudoaleatórios.
-srand()     Define a semente do gerador de rand().
 */
+
+/**
+ * @brief Generate a pseudo-random integer.
+ * @note Uses the Xorshift32 algorithm.
+ * @return A pseudo-random integer.
+ */
+int rand(void);
+
+/**
+ * @brief Seed the pseudo-random number generator.
+ * 
+ * @param seed The seed to use.
+ */
+void srand(unsigned int seed);
 
 // math
 typedef struct {
