@@ -1,9 +1,13 @@
+bits 32
+
 #include <def/config.h>
 
 global interrupt_pointer_table
 global ret_from_fork
 global ret_from_registers
 global kernel_thread_trampoline
+
+global __set_segments
 
 ; methods
 extern arch_handle_irq
@@ -32,45 +36,53 @@ extern need_resched
 ;	unsigned long ss (56);
 ;} __packed;
 
+%define REG_DI(reg)        [reg + 0]
+%define REG_SI(reg)        [reg + 4]
+%define REG_BP(reg)        [reg + 8]
+%define REG_KSP(reg)       [reg + 12]
+%define REG_BX(reg)        [reg + 16]
+%define REG_DX(reg)        [reg + 20]
+%define REG_CX(reg)        [reg + 24]
+%define REG_AX(reg)        [reg + 28]
+%define REG_INT_NO(reg)    [reg + 32]
+%define REG_ERR_CODE(reg)  [reg + 36]
+%define REG_IP(reg)        [reg + 40]
+%define REG_CS(reg)        [reg + 44]
+%define REG_FLAGS(reg)     [reg + 48]
+%define REG_SP(reg)        [reg + 52]
+%define REG_SS(reg)        [reg + 56]
+
 ; asmlinkage void ret_from_registers(struct registers* regs);
 ret_from_registers:
 	mov ebp, [esp+4]
 
 	xor eax, eax
 	mov ax, cs
-	cmp eax, [ebp+44]
+	cmp eax, REG_CS(ebp)
 	je .same_priv
-
-	mov ax, word [ebp+56]
-
-	mov ds, ax
-	mov es, ax
-	mov gs, ax
-	mov fs, ax
-
-	push dword [ebp+56]
-	push dword [ebp+52]
+	
+	push dword REG_SS(ebp)
+	push dword REG_SP(ebp)
 
 .same_priv:
+	push dword REG_FLAGS(ebp)
+	push dword REG_CS(ebp)
+	push dword REG_IP(ebp)
 
-	push dword [ebp+48]
-	push dword [ebp+44]
-	push dword [ebp+40]
-
-	mov edi, [ebp+0]
-	mov esi, [ebp+4]
-	mov ebx, [ebp+16]
-	mov edx, [ebp+20]
-	mov ecx, [ebp+24]
-	mov eax, [ebp+28]
-	mov ebp, [ebp+8]
+	mov edi, REG_DI(ebp)
+	mov esi, REG_SI(ebp)
+	mov ebx, REG_BX(ebp)
+	mov edx, REG_DX(ebp)
+	mov ecx, REG_CX(ebp)
+	mov eax, REG_AX(ebp)
+	mov ebp, REG_BP(ebp)
 
 	iret
 
 _ret_from_intr:
 	mov ebp, esp
 
-	mov eax, [ebp+32]
+	mov eax, REG_INT_NO(ebp)
 	cmp eax, 32
 	jl .no_eoi
 
@@ -89,7 +101,7 @@ _ret_from_intr:
 	mov ebp, esp
 
 .restore:
-	test dword [ebp+44], 3
+	test dword REG_CS(ebp), 3
 	jz .no_signal
 
 	push ebp
@@ -115,12 +127,12 @@ ret_from_fork:
 
 	xor eax, eax
 	mov ax, cs
-	cmp eax, [ebp+44]
+	cmp eax, REG_CS(ebp)
 	jne .not_same_priv
 
 	; memmove 8 bytes up to clear ss and sp
-	lea esi, [ebp+48]
-	lea edi, [ebp+56]
+	lea esi, REG_FLAGS(ebp)
+	lea edi, REG_SS(ebp)
 	mov ecx, 13
 
 	std
@@ -134,7 +146,7 @@ ret_from_fork:
 	add esp,8 ; clear err_code and int_no
 	iret
 
-_set_segments:
+__set_segments:
 	mov ds, ax
 	mov es, ax
 	mov gs, ax
@@ -143,11 +155,11 @@ _set_segments:
 
 _isr_common:
 	pushad
-	push esp
 
 	mov ax, GDT_KERNEL_DATA
-	call _set_segments
+	call __set_segments
 
+	push esp
 	call arch_handle_irq
 	add esp, 4
 
