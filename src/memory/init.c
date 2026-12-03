@@ -43,7 +43,10 @@ static void __init map_direct_ram(void){
 	uintptr_t end   = ALIGN_UP(max_phys, PAGE_SIZE);
 
 	if(last_phys_mapped){
-		BUG_ON(end <= last_phys_mapped);
+		if(end <= last_phys_mapped){
+			goto out;
+		}
+
 		start = MAX(start, last_phys_mapped);
 	}
 
@@ -62,6 +65,7 @@ static void __init map_direct_ram(void){
 
 	max_pfn_mapped = (end) >> PAGE_SHIFT;
 
+out:
 	pr_info("DMEMMAP: Max PFN mapped = %#lx/%#lx (max=0x%p)\n", max_pfn_mapped, directmap_limit_pfn, max_phys);
 }
 
@@ -95,9 +99,9 @@ static __init int vmemmap_populate(void) {
 
 	size_t total_pages = 0;
 
-	struct memblock_type* mem = &memblock.memory;
+	const struct memblock_type* mem = &memblock.memory;
 	for (size_t i = 0; i < mem->count; i++) {
-		struct memblock_region *r = &mem->regions[i];
+		const struct memblock_region *r = &mem->regions[i];
 
 		size_t start_pfn = r->base >> PAGE_SHIFT;
 		size_t end_pfn   = (r->base + r->size) >> PAGE_SHIFT;
@@ -117,20 +121,20 @@ static __init int vmemmap_populate(void) {
 				return -ERANGE;
 			}
 
+			const size_t sec_start = sec * PFN_PER_SECTION;
+			const size_t sec_end   = sec_start + PFN_PER_SECTION;
+
+			const size_t valid_start = MAX(sec_start, start_pfn);
+			const size_t valid_end   = MIN(sec_end, end_pfn);
+
 			struct page *pages = sections[sec];
 
 			if (!pages) {
-				size_t sec_start = sec * PFN_PER_SECTION;
-				size_t sec_end   = sec_start + PFN_PER_SECTION;
-
-				size_t valid_start = MAX(sec_start, start_pfn);
-				size_t valid_end   = MIN(sec_end, end_pfn);
-
-				uintptr_t phys_meta = (uintptr_t)memblock_alloc(map_size, PAGE_SIZE);
+				const uintptr_t phys_meta = (uintptr_t)memblock_alloc(map_size, PAGE_SIZE);
 				if (!phys_meta)
 					return -ENOMEM;
 
-				uintptr_t vaddr_base =
+				const uintptr_t vaddr_base =
 					KERNEL_VMEMMAP_START +
 					(sec_start * sizeof(struct page));
 
@@ -148,20 +152,19 @@ static __init int vmemmap_populate(void) {
 
 				memset(pages, 0, map_size);
 
-				sections[sec] = pages;
-
-				for (size_t i = 0; i < section_pages; i++) {
-					size_t cur_pfn = sec_start + i;
-
-					if (cur_pfn < valid_start || cur_pfn >= valid_end) {
-						pages[i].flags = PG_RESERVED;
-					}
-					
+				for (size_t j = 0; j < section_pages; j++) {
+					pages[j].flags = PG_RESERVED;
 					total_pages++;
 				}
+
+				sections[sec] = pages;
 			}
 
-			pfn = MIN(end_pfn, (sec + 1) * PFN_PER_SECTION) + map_size - map_size;
+			for (size_t cur_pfn = valid_start; cur_pfn < valid_end; cur_pfn++) {
+				pages[cur_pfn - sec_start].flags &= ~PG_RESERVED;
+			}
+
+			pfn = valid_end;
 		}
 	}
 
