@@ -14,6 +14,10 @@ static void start_thread_common(
 ){
 	memset(regs, 0, sizeof(struct registers));
 	regs->cs = cs;
+	regs->ds = ss;
+	regs->es = ss;
+	regs->fs = ss;
+	regs->gs = ss;
 	regs->ss = ss;
 	regs->ip = (uint32_t)entry_point;
 	regs->flags = (X86_EFLAGS_IF | X86_EFLAGS_FIXED); // enable interrupts

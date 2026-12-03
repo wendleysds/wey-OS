@@ -20,37 +20,44 @@ extern do_signal
 extern need_resched
 
 ;struct registers {
-;	// pushad regs order
-;	unsigned long di (00), si (04), bp (08), ksp (12);
-;	unsigned long bx (16), dx (20), cx (24), ax  (28);
+; 	// segments
+; 	unsigned long ds(0), es(4), fs(8), gs(12);
 ;
-;	// err_code pushed by the processor if
-;	// theres one
-;	unsigned long int_no (32), err_code (36);
+; 	// pushad regs order
+; 	unsigned long di(16), si(20), bp(24), ksp(28);
+; 	unsigned long bx(32), dx(36), cx(40), ax(44);
 ;
-;	// Automatically pushed by the processor
-;	// he dont push SS and SP if the privelege level inst change
-;	unsigned long ip (40);
-;	unsigned long cs (44);
-;	unsigned long flags (48), sp (52);
-;	unsigned long ss (56);
+; 	// err_code pushed by the processor if
+; 	// theres one
+; 	unsigned long int_no(48), err_code(52);
+;
+; 	// Automatically pushed by the processor
+; 	// he dont push SS and SP if the privelege level inst change
+; 	unsigned long ip(56);
+; 	unsigned long cs(60);
+; 	unsigned long flags(64), sp(68);
+; 	unsigned long ss(72);
 ;} __packed;
 
-%define REG_DI(reg)        [reg + 0]
-%define REG_SI(reg)        [reg + 4]
-%define REG_BP(reg)        [reg + 8]
-%define REG_KSP(reg)       [reg + 12]
-%define REG_BX(reg)        [reg + 16]
-%define REG_DX(reg)        [reg + 20]
-%define REG_CX(reg)        [reg + 24]
-%define REG_AX(reg)        [reg + 28]
-%define REG_INT_NO(reg)    [reg + 32]
-%define REG_ERR_CODE(reg)  [reg + 36]
-%define REG_IP(reg)        [reg + 40]
-%define REG_CS(reg)        [reg + 44]
-%define REG_FLAGS(reg)     [reg + 48]
-%define REG_SP(reg)        [reg + 52]
-%define REG_SS(reg)        [reg + 56]
+%define REG_DS(reg)        [reg + 0]
+%define REG_ES(reg)        [reg + 4]
+%define REG_FS(reg)        [reg + 8]
+%define REG_GS(reg)        [reg + 12]
+%define REG_DI(reg)        [reg + 16]
+%define REG_SI(reg)        [reg + 20]
+%define REG_BP(reg)        [reg + 24]
+%define REG_KSP(reg)       [reg + 28]
+%define REG_BX(reg)        [reg + 32]
+%define REG_DX(reg)        [reg + 36]
+%define REG_CX(reg)        [reg + 40]
+%define REG_AX(reg)        [reg + 44]
+%define REG_INT_NO(reg)    [reg + 48]
+%define REG_ERR_CODE(reg)  [reg + 52]
+%define REG_IP(reg)        [reg + 56]
+%define REG_CS(reg)        [reg + 60]
+%define REG_FLAGS(reg)     [reg + 64]
+%define REG_SP(reg)        [reg + 68]
+%define REG_SS(reg)        [reg + 72]
 
 ; asmlinkage void ret_from_registers(struct registers* regs);
 ret_from_registers:
@@ -68,6 +75,11 @@ ret_from_registers:
 	push dword REG_FLAGS(ebp)
 	push dword REG_CS(ebp)
 	push dword REG_IP(ebp)
+
+	mov ds, REG_DS(ebp)
+	mov es, REG_ES(ebp)
+	mov fs, REG_FS(ebp)
+	mov gs, REG_GS(ebp)
 
 	mov edi, REG_DI(ebp)
 	mov esi, REG_SI(ebp)
@@ -109,6 +121,10 @@ _ret_from_intr:
 	add esp, 4
 
 .no_signal:
+	pop ds
+	pop es
+	pop fs
+	pop gs
 	popad       ; restore all registers
 	add esp, 8  ; clear err_code and int_no
 	iret        ; kachow
@@ -133,7 +149,7 @@ ret_from_fork:
 	; memmove 8 bytes up to clear ss and sp
 	lea esi, REG_FLAGS(ebp)
 	lea edi, REG_SS(ebp)
-	mov ecx, 13
+	mov ecx, 17 ; (sizeof(struct registers) / (registers count)) - (SS and SP)
 
 	std
 	rep movsd
@@ -142,6 +158,10 @@ ret_from_fork:
 	add esp, 8
 
 .not_same_priv:
+	pop ds
+	pop es
+	pop fs
+	pop gs
 	popad
 	add esp,8 ; clear err_code and int_no
 	iret
@@ -155,6 +175,10 @@ __set_segments:
 
 _isr_common:
 	pushad
+	push gs
+	push fs
+	push es
+	push ds
 
 	mov ax, GDT_KERNEL_DATA
 	call __set_segments

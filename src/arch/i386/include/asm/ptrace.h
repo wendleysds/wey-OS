@@ -5,6 +5,9 @@
 #include <def/compile.h>
 
 struct registers {
+	// segments
+	unsigned long ds, es, fs, gs;
+
 	// pushad regs order
 	unsigned long di, si, bp, ksp;
 	unsigned long bx, dx, cx, ax;

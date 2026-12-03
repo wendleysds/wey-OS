@@ -52,6 +52,11 @@ void dump_regs(struct registers* regs){
 		regs->si, regs->di, regs->sp, regs->bp
 	);
 
+	printk(
+		"ds %#010lX es %#010lX fs %#010lX gs %#010lX\n",
+		regs->ds, regs->es, regs->fs, regs->gs
+	);
+
 	const char* name = NULL;
 	uintptr_t offset = 0;
 	kallsyms_lookup_symbol(regs->ip, &name, &offset);
