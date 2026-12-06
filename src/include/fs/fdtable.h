@@ -7,6 +7,8 @@ struct file;
 
 struct file_table {
 	struct file **files;
+	bool *cloexec;
+
 	size_t count;
 	size_t capacity;
 	size_t next_fd;

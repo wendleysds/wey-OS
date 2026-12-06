@@ -1,8 +1,9 @@
-#include "kernel/interrupt.h"
+#include <kernel/interrupt.h>
 #include <kernel/syscall.h>
 #include <kernel/uaccess.h>
 #include <kernel/sched.h>
 #include <exec/binfmts.h>
+#include <fs/fdtable.h>
 #include <lib/string.h>
 #include <lib/assert.h>
 #include <def/errno.h>
@@ -349,6 +350,9 @@ static __no_return void exec_binprm(struct binprm* bprm){
 
 		memset(a, 0, sizeof(*a));
 	}
+
+	// close files
+	file_table_close_cloexec(cur->files);
 
 	// Free tmp resources and run
 	bprm_free(bprm);

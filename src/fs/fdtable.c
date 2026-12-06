@@ -25,19 +25,29 @@ static int file_table_resize_unlocked(struct file_table *table, size_t min_capac
 	new_capacity = MAX(new_capacity, min_capacity);
 	new_capacity = MIN(new_capacity, PROC_FD_TABLE_MAX_CAPACITY);
 
-	struct file **new_files = kmalloc(sizeof(struct file *) * new_capacity);
+	struct file **new_files = kzalloc(sizeof(struct file *) * new_capacity);
 	if (!new_files) {
 		return -ENOMEM;
 	}
 
-	memset(new_files, 0, sizeof(struct file *) * new_capacity);
+	bool *new_cloexec = kzalloc(sizeof(bool) * new_capacity);
+	if (!new_cloexec) {
+		kfree(new_files);
+		return -ENOMEM;
+	}
 
 	if (table->files) {
 		memcpy(new_files, table->files, sizeof(struct file *) * table->capacity);
 		kfree(table->files);
 	}
 
+	if (table->cloexec) {
+		memcpy(new_cloexec, table->cloexec, sizeof(bool) * table->capacity);
+		kfree(table->cloexec);
+	}
+
 	table->files = new_files;
+	table->cloexec = new_cloexec;
 	table->capacity = new_capacity;
 
 	return 0;
@@ -94,6 +104,8 @@ struct file_table *file_table_clone(struct file_table *table) {
 			new_table->files[i] = table->files[i];
 			file_get(new_table->files[i]);
 		}
+
+		new_table->cloexec[i] = table->cloexec[i];
 	}
 
 	new_table->count = table->count;
@@ -101,6 +113,37 @@ struct file_table *file_table_clone(struct file_table *table) {
 
 	spin_unlock(&table->lock);
 	return new_table;
+}
+
+void file_table_close_cloexec(struct file_table *table) {
+    if (!table) {
+        return;
+    }
+
+    for (size_t i = 0; ; i++) {
+        struct file *to_close = NULL;
+
+        spin_lock(&table->lock);
+        if (i >= table->capacity) {
+            spin_unlock(&table->lock);
+            break;
+        }
+
+        struct file *f = table->files[i];
+        if (table->cloexec[i]) {
+            table->files[i] = NULL;
+            table->count--;
+            if (i < table->next_fd) {
+                table->next_fd = i;
+            }
+            to_close = f;
+        }
+        spin_unlock(&table->lock);
+
+        if (to_close) {
+            file_put(to_close);
+        }
+    }
 }
 
 int file_table_add_file(struct file_table *table, struct file *file) {
@@ -122,6 +165,8 @@ int file_table_add_file(struct file_table *table, struct file *file) {
 
 	file_get(file);
 	table->files[fd] = file;
+	table->cloexec[fd] = file->flags & O_CLOEXEC;
+
 	table->count++;
 	table->next_fd = (size_t)fd + 1;
 
@@ -149,6 +194,7 @@ int file_table_install_fd(struct file_table *table, int fd, struct file *file) {
 
 	file_get(file);
 	table->files[fd] = file;
+	table->cloexec[fd] = false;
 
 	spin_unlock(&table->lock);
 
@@ -173,6 +219,7 @@ int file_table_remove_file(struct file_table *table, int fd) {
 
 	struct file *f = table->files[fd];
 	table->files[fd] = NULL;
+	table->cloexec[fd] = false;
 	table->count--;
 
 	if ((size_t)fd < table->next_fd) {
@@ -199,6 +246,8 @@ void file_table_destroy(struct file_table *table) {
 	}
 
 	kfree(table->files);
+	kfree(table->cloexec);
+
 	spin_unlock(&table->lock);
 	kfree(table);
 }
