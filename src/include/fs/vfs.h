@@ -56,9 +56,11 @@ struct inode {
 	const struct inode_operations *i_op;
 	const struct file_operations *i_fop;
 
-	time_t access_time_sec;
-	time_t modify_time_sec;
-	time_t create_time_sec;
+	// time in seconds since epoch
+	time_t atime;
+	time_t mtime;
+	time_t ctime;
+
 	atomic_t version;
 
 	struct list_head i_sb_list;

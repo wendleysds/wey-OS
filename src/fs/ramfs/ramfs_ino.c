@@ -239,13 +239,16 @@ static int ramfs_getattr(struct inode *ino, struct stat* restrict statbuf){
 	statbuf->st_size = ino->size;
 	statbuf->st_blocks = ino->blocks;
 
+	statbuf->st_uid = 0;
+	statbuf->st_gid = 0;
+
 	statbuf->st_dev = ino->dev;
 	statbuf->st_nlink = ino->nlink;
 	statbuf->st_mode = ino->mode;
 
-	statbuf->st_atim.tv_sec = ino->access_time_sec;
-	statbuf->st_ctim.tv_sec = ino->create_time_sec;
-	statbuf->st_mtim.tv_sec = ino->modify_time_sec;
+	statbuf->st_atim.tv_sec = ino->atime;
+	statbuf->st_ctim.tv_sec = ino->ctime;
+	statbuf->st_mtim.tv_sec = ino->mtime;
 
 	return OK;
 }
@@ -258,14 +261,14 @@ static int ramfs_setarrt(struct inode *ino, struct iattr* attr){
 		ramfs_do_truncate(ino, attr->size);
 	}
 
-	if(attr->valid & ATTR_ATIME)
-		ino->modify_time_sec = attr->mtim.tv_sec;
-
 	if(attr->valid & ATTR_MTIME)
-		ino->access_time_sec = attr->atim.tv_sec;
+		ino->mtime = attr->mtim.tv_sec;
+
+	if(attr->valid & ATTR_ATIME)
+		ino->atime = attr->atim.tv_sec;
 
 	if(attr->valid & ATTR_CTIME)
-		ino->create_time_sec = attr->ctim.tv_sec;
+		ino->ctime = attr->ctim.tv_sec;
 
 	return OK;
 }

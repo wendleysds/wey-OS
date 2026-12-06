@@ -39,7 +39,9 @@ struct inode* inode_new(struct super_block *sb){
 		u64 now_secs = clock_get_realtime_ns();
 		do_div(now_secs, 1000000000);
 
-		inode->create_time_sec = (time_t)now_secs;
+		inode->mtime = (time_t)now_secs;
+		inode->atime = (time_t)now_secs;
+		inode->ctime = (time_t)now_secs;
 	}
 
 	return inode;
