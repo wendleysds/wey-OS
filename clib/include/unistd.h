@@ -227,6 +227,13 @@ int isatty(int fd);
  */
 int access(const char *path, int mode);
 
+/*
+ * Suspend execution for a specified interval.
+ * @param seconds The number of seconds to sleep.
+ * @return The number of seconds remaining to sleep on interrupt, or 0 on success.
+ */
+unsigned int sleep(unsigned int seconds);
+
 /* man 0p unistd.h
 unsigned     alarm(unsigned);
 int          chown(const char *, uid_t, gid_t);
@@ -275,7 +282,6 @@ int          setgid(gid_t);
 int          setregid(gid_t, gid_t);
 int          setreuid(uid_t, uid_t);
 int          setuid(uid_t);
-unsigned     sleep(unsigned);
 void         swab(const void *restrict, void *restrict, ssize_t);
 int          symlink(const char *, const char *);
 int          symlinkat(const char *, int, const char *);

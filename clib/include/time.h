@@ -129,4 +129,14 @@ int clock_getres(clockid_t clk_id, struct timespec *res);
  */
 int clock_settime(clockid_t clk_id, const struct timespec *tp);
 
+/**
+  * @brief Suspends the execution of the current thread for a specified duration.
+  * 
+  * @param duration The duration to sleep.
+  * @param rem If not NULL, the remaining time to sleep is stored in this structure.
+  * @return int 0 on success, -1 on error.
+ */
+int nanosleep(const struct timespec *duration, struct timespec *rem);
+
+
 #endif
