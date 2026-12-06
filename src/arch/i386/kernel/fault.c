@@ -92,8 +92,9 @@ static int vm_handle_shared(struct vm_region* region, uintptr_t addr, int write)
 	struct inode *inode = region->file->inode;
 	off_t off = region->file_offset + (off_t)(page_addr - region->start);
 
-	if (off < 0 || (size_t)off >= inode->size)
-		return -EIO; // TODO: SIGBUS
+	if (off < 0 || (size_t)off >= inode->size){
+		return force_sig(current, SIGBUS);
+	}
 
 	struct page *page = pagecache_get_page(inode->i_mapping, (pgoff_t)(off / PAGE_SIZE), true);
 	if (IS_ERR(page))
@@ -317,22 +318,18 @@ static int fixup_page_fault(pf_info_t* pf){
 		handle_res = vm_handle_anon(region, pf->addr);
 
 check_res:
-	if(handle_res != 0){
-		pr_err("fixup_page_fault: failed with status \"%d\"!\n", handle_res);
-	}
-
 	return handle_res;
 }
 
 void page_fault_handler(struct registers* regs){
 	pf_info_t pf = pf_decode(regs->err_code, cr2());
+	int res;
 
 	if(!current || !pf.user){
 		struct exception_entry* e = find_extable(regs->ip);
 		if (e){
-			int res = fixup_page_fault(&pf);
-			if(IS_ERR_VALUE(res)){
-				regs->ip = e->fixup; 
+			if(fixup_page_fault(&pf) < 0){
+				regs->ip = e->fixup;
 			}
 
 			return;
@@ -344,17 +341,28 @@ void page_fault_handler(struct registers* regs){
 		panic("Kernel page fault!");
 	}
 
-	int res = fixup_page_fault(&pf);
-	if(!IS_ERR_VALUE(res)){
-		return;
-	}
-	
-	show_pf_info(&pf);
-	dump_regs(regs);
-	task_exit(current, res);
+	res = fixup_page_fault(&pf);
 
-	schedule();
-	unreachable();
+	switch(res){
+		case -EFAULT:
+		case -ENOENT:
+			force_sig(current, SIGSEGV);
+			break;
+		case -ENOMEM:
+			pr_err("Out of memory on process \"%s\" (%d)! Killing!\n", current->name, current->pid);
+			force_sig(current, SIGKILL);
+			break;
+		case SUCCESS:
+			break;
+		default:
+			pr_err("Unexpected error on page fault: %d\n", res);
+			force_sig(current, SIGILL);
+			break;
+	}
+
+	if(regs_is_user_mode(regs)){
+		do_signal(regs);
+	}
 }
 
 void __init fault_init(){

@@ -145,6 +145,26 @@ int send_signal(struct task *task, int sig) {
 	return 0;
 }
 
+int force_sig(struct task *task, int sig) {
+    if (sig <= 0 || sig >= NSIG) return -EINVAL;
+    if (task->state == TASK_ZOMBIE) return 0;
+
+    bool ignored = (task->sig_actions[sig].sa_handler == SIG_IGN);
+    bool blocked = (task->sig_blocked & SIGMASK(sig)) != 0;
+
+    if (ignored || blocked) {
+        task->sig_actions[sig].sa_handler = SIG_DFL;
+        task->sig_blocked &= ~SIGMASK(sig);
+    }
+
+    task->sig_pending |= SIGMASK(sig);
+    if (task->state == TASK_INTERRUPTIBLE) {
+        task_wakeup(task);
+    }
+
+    return 0;
+}
+
 SYSCALL_DEFINE3(sigaction,
     int, signum,
     const struct sigaction *restrict, act,
