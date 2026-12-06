@@ -78,6 +78,14 @@ char *getenv(const char *name);
 int setenv(const char *name, const char *value, int overwrite);
 
 /**
+ * @brief Change or add an environment variable.
+ * 
+ * @param string The environment variable to change or add.
+ * @return 0 if successful, non-zero otherwise.
+*/
+int putenv(char *string);
+
+/**
  * @brief Remove an environment variable.
  * 
  * @param name The name of the environment variable to remove.

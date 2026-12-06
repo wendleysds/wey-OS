@@ -8,7 +8,7 @@ static char **__alloc_environ = NULL;
 static size_t __environ_cap = 0;
 
 static int __ensure_heap_environ(size_t needed_len) {
-    if (environ != __alloc_environ) {
+    if (environ == NULL || environ != __alloc_environ) {
         size_t current_len = 0;
         while (environ[current_len] != NULL) {
             current_len++;
@@ -143,3 +143,37 @@ char *getenv(const char *name) {
     return NULL;
 }
 
+int putenv(char *string) {
+    if (!string || string[0] == '\0' || string[0] == '=') {
+        errno = EINVAL;
+        return -1;
+    }
+
+    char *eq = strchr(string, '=');
+    if (eq == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    size_t name_len = (size_t)(eq - string);
+    size_t i = 0;
+    if (environ != NULL) {
+        for (; environ[i] != NULL; i++) {
+            if (strncmp(environ[i], string, name_len) == 0 && environ[i][name_len] == '=') {
+                break;
+            }
+        }
+    }
+
+    int is_new = (environ == NULL || environ[i] == NULL);
+    if (__ensure_heap_environ(is_new ? 1 : 0) < 0) {
+        return -1;
+    }
+
+    environ[i] = string;
+    if (is_new) {
+        environ[i + 1] = NULL;
+    }
+
+    return 0;
+}
