@@ -1,173 +1,42 @@
 #include <kernel/sched.h>
-#include <kernel/signal.h>
 #include <kernel/syscall.h>
 #include <kernel/uaccess.h>
-#include <kernel/wait.h>
 #include <fs/vfs.h>
-#include <lib/string.h>
+#include <fs/ring.h>
 #include <mm/kheap.h>
 #include <def/errno.h>
-#include <stdint.h>
 
-#define PIPE_SIZE 4096
-#define PIPE_BUF  PIPE_SIZE
-#define MIN(a, b) ((a) < (b) ? (a) : (b))
-
-_Static_assert((PIPE_SIZE & (PIPE_SIZE - 1)) == 0, "PIPE_SIZE must be a power of two");
+#define PIPE_BUF RING_SIZE
 
 struct pipe {
-	u8     buf[PIPE_SIZE];
-	size_t head;            /* next byte to write */
-	size_t tail;            /* next byte to read  */
-	size_t count;           /* bytes stored       */
-
-	int readers;            /* open read-end files  */
-	int writers;            /* open write-end files */
-
-	spinlock_t lock;        /* protects everything above */
-	struct wait_queue_head rd_wait;
-	struct wait_queue_head wr_wait;
+	struct stream_ring ring;
+	atomic_t refs;
 };
 
-static size_t ring_read(struct pipe *p, u8 *dst, size_t want){
-	size_t n     = MIN(want, p->count);
-	size_t first = MIN(n, PIPE_SIZE - p->tail);
-
-	memcpy(dst, p->buf + p->tail, first);
-	memcpy(dst + first, p->buf, n - first);
-
-	p->tail   = (p->tail + n) & (PIPE_SIZE - 1);
-	p->count -= n;
-	return n;
+static inline unsigned int pipe_ring_flags(const struct file *f) {
+	return (f->flags & O_NONBLOCK) ? RING_NONBLOCK : 0;
 }
 
-static size_t ring_write(struct pipe *p, const u8 *src, size_t want){
-	size_t n     = MIN(want, PIPE_SIZE - p->count);
-	size_t first = MIN(n, PIPE_SIZE - p->head);
-
-	memcpy(p->buf + p->head, src, first);
-	memcpy(p->buf, src + first, n - first);
-
-	p->head   = (p->head + n) & (PIPE_SIZE - 1);
-	p->count += n;
-	return n;
+static void pipe_free(struct pipe *p){
+	ring_destroy(&p->ring);
+	kfree(p);
 }
 
-/* Called with p->lock held; returns with it released. */
-static void pipe_sleep(struct pipe *p){
-	task_sleep_interruptible(current);
-	spin_unlock(&p->lock);
-	schedule();
+static void pipe_put(struct pipe *p){
+	if (atomic_dec_and_test(&p->refs))
+		pipe_free(p);
 }
 
 static ssize_t pipe_read(struct file *file, void *buffer, size_t count, off_t *offset){
 	struct pipe *p = file->private_data;
-	struct wait_queue_entry wait;
-	ssize_t ret;
-
-	if (count == 0)
-		return 0;
-
-	wait_queue_entry_init(&wait, current, task_default_wakeup);
-	wait_queue_add(&p->rd_wait, &wait);
-
-	for (;;) {
-		spin_lock(&p->lock);
-
-		if (p->count > 0) {
-			ret = (ssize_t)ring_read(p, buffer, count);
-			spin_unlock(&p->lock);
-			wake_up_all(&p->wr_wait);
-			break;
-		}
-
-		if (p->writers == 0) {  /* drained and nobody can write: EOF */
-			spin_unlock(&p->lock);
-			ret = 0;
-			break;
-		}
-
-		if (file->flags & O_NONBLOCK) {
-			spin_unlock(&p->lock);
-			ret = -EAGAIN;
-			break;
-		}
-
-		if (has_signal_pending(current)) {
-			spin_unlock(&p->lock);
-			ret = -EINTR;
-			break;
-		}
-
-		pipe_sleep(p);
-	}
-
-	wait_queue_remove(&p->rd_wait, &wait);
-	return ret;
+	return ring_read(&p->ring, buffer, count, pipe_ring_flags(file));
 }
 
-static ssize_t pipe_write(struct file *file, const void *buffer, size_t count,
-			  off_t *offset){
+static ssize_t pipe_write(struct file *file, const void *buffer, size_t count, off_t *offset){
 	struct pipe *p = file->private_data;
-	const u8 *src = buffer;
-	struct wait_queue_entry wait;
-	size_t total = 0;
-	ssize_t ret = 0;
-	int broken = 0;
-
-	if (count == 0)
-		return 0;
-
-	wait_queue_entry_init(&wait, current, task_default_wakeup);
-	wait_queue_add(&p->wr_wait, &wait);
-
-	while (total < count) {
-		/* Small writes are atomic: wait until the whole thing fits. */
-		size_t need = (count <= PIPE_BUF) ? count : 1;
-
-		spin_lock(&p->lock);
-
-		if (p->readers == 0) {
-			spin_unlock(&p->lock);
-			broken = 1;
-			ret = total ? (ssize_t)total : -EPIPE;
-			break;
-		}
-
-		if (PIPE_SIZE - p->count >= need) {
-			total += ring_write(p, src + total, count - total);
-			spin_unlock(&p->lock);
-			wake_up_all(&p->rd_wait);
-			continue;
-		}
-
-		if (file->flags & O_NONBLOCK) {
-			spin_unlock(&p->lock);
-			ret = total ? (ssize_t)total : -EAGAIN;
-			break;
-		}
-
-		if (has_signal_pending(current)) {
-			spin_unlock(&p->lock);
-			ret = total ? (ssize_t)total : -EINTR;
-			break;
-		}
-
-		pipe_sleep(p);
-	}
-
-	if (total == count)
-		ret = (ssize_t)total;
-
-	wait_queue_remove(&p->wr_wait, &wait);
-
-	if (broken)
-		send_signal(current, SIGPIPE);
-
-	return ret;
+	return ring_write(&p->ring, buffer, count, pipe_ring_flags(file));
 }
 
-/* Wrong-direction operations. */
 static ssize_t pipe_bad_read(struct file *f, void *b, size_t c, off_t *o){
 	return -EBADF;
 }
@@ -186,31 +55,17 @@ static off_t pipe_lseek(struct file *file, off_t offset, int whence){
  */
 static int pipe_read_release(struct inode *inode, struct file *file){
 	struct pipe *p = file->private_data;
-	int dead;
 
-	spin_lock(&p->lock);
-	p->readers--;
-	wake_up_all(&p->wr_wait); /* writers must now see EPIPE */
-	dead = !p->readers && !p->writers;
-	spin_unlock(&p->lock);
-
-	if (dead)
-		kfree(p);
+	ring_close_reader(&p->ring); /* writers now see EPIPE */
+	pipe_put(p);
 	return 0;
 }
 
 static int pipe_write_release(struct inode *inode, struct file *file){
 	struct pipe *p = file->private_data;
-	int dead;
 
-	spin_lock(&p->lock);
-	p->writers--;
-	wake_up_all(&p->rd_wait); /* readers must now see EOF */
-	dead = !p->readers && !p->writers;
-	spin_unlock(&p->lock);
-
-	if (dead)
-		kfree(p);
+	ring_close_writer(&p->ring); /* readers now see EOF */
+	pipe_put(p);
 	return 0;
 }
 
@@ -233,11 +88,12 @@ static struct pipe *pipe_alloc(void){
 	if (!p)
 		return NULL;
 
-	spinlock_init(&p->lock);
-	wait_queue_head_init(&p->rd_wait);
-	wait_queue_head_init(&p->wr_wait);
-	p->readers = 1;
-	p->writers = 1;
+	if (ring_init(&p->ring, PIPE_BUF) < 0) {
+		kfree(p);
+		return NULL;
+	}
+
+	atomic_set(&p->refs, 2); /* read end + write end */
 	return p;
 }
 
@@ -270,14 +126,14 @@ static long do_pipe2(int __user *pipefd, unsigned int flags){
 
 	rf = pipe_file_new(p, O_RDONLY, flags, &pipe_read_fops);
 	if (!rf) {
-		kfree(p);
+		pipe_free(p);
 		return -ENOMEM;
 	}
 
 	wf = pipe_file_new(p, O_WRONLY, flags, &pipe_write_fops);
 	if (!wf) {
 		kfree(rf); /* never installed: no release() */
-		kfree(p);
+		pipe_free(p);
 		return -ENOMEM;
 	}
 
