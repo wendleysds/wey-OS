@@ -242,6 +242,23 @@ unsigned int sleep(unsigned int seconds);
  */
 int rmdir(const char *path);
 
+/**
+ * @brief Create a hard link.
+ * 
+ * @param oldpath The path to the file to link to.
+ * @param newpath The path to the link to create.
+ * @return 0 on success, -1 on error.
+ */
+int link(const char *oldpath, const char *newpath);
+
+/**
+ * @brief Remove a link.
+ * 
+ * @param path The path to the link to remove.
+ * @return 0 on success, -1 on error.
+ */
+int unlink(const char *path);
+
 /* man 0p unistd.h
 unsigned     alarm(unsigned);
 int          chown(const char *, uid_t, gid_t);
@@ -273,7 +290,6 @@ int          getopt(int, char * const [], const char *);
 pid_t        getppid(void);
 uid_t        getuid(void);
 int          lchown(const char *, uid_t, gid_t);
-int          link(const char *, const char *);
 int          linkat(int, const char *, int, const char *, int);
 int          lockf(int, int, off_t);
 int          nice(int);
@@ -296,7 +312,6 @@ void         sync(void);
 long         sysconf(int);
 char        *ttyname(int);
 int          ttyname_r(int, char *, size_t);
-int          unlink(const char *);
 int          unlinkat(int, const char *, int);
 */
 
