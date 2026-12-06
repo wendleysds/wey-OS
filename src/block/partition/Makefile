@@ -1,0 +1,1 @@
+obj-y += mbr.o gpt.o partitions.o

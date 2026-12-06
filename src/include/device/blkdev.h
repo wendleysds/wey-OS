@@ -74,7 +74,7 @@ struct gendisk {
 	int minors_total;
 
 	char name[32];
-	uint64_t capacity;
+	sector_t capacity;
 	uint16_t sec_size;
 
 	const struct block_device_ops *ops;

@@ -1,8 +1,11 @@
-#ifndef _PARTITON_H
-#define _PARTITON_H
+#ifndef __PARTITIONS_INTERNAL_H__
+#define __PARTITIONS_INTERNAL_H__
 
+#include <sys/types.h>
 #include <def/compile.h>
-#include <stdint.h>
+
+struct blkdev;
+struct gendisk;
 
 #define MBR_PARTITION_TABLE     0x1BE
 #define MBR_PARTITION_COUNT     4
@@ -45,7 +48,7 @@
 #define GPT_PART_ENTRY(array, size, index) \
     ((uint8_t*)(array) + ((index) * (size)))
 
-struct MBRPartitionEntry{
+struct mbr_partition{
 	uint8_t status;
 	uint8_t chsFirst[3];
 	uint8_t type;
@@ -54,7 +57,7 @@ struct MBRPartitionEntry{
 	uint32_t totalSectors;
 } __packed;
 
-struct GPTPartitionEntry{
+struct gpt_partition{
 	uint8_t typeGUID[16];
 	uint8_t uniqueGUID[16];
 	uint64_t firstLBA;
@@ -63,7 +66,7 @@ struct GPTPartitionEntry{
 	uint16_t name[36];
 } __packed;
 
-struct GPTHeader{
+struct gpt_header{
 	uint64_t signature;
 	uint32_t revision;
 	uint32_t headerSize;
@@ -83,10 +86,12 @@ struct GPTHeader{
 typedef enum {
 	PARTITION_MBR,
 	PARTITION_GPT,
+	PARTITION_NONE,
 } partition_entry_t;
 
-int partition_detect(void *sector0, partition_entry_t *out_type);
-int mbr_is_valid(void *sector0);
-int gpt_is_valid(void *sector1);
+int __parse_gpt_partitions(struct gendisk *disk, uint8_t *sec1);
+int __parse_mbr_partitions(struct gendisk *disk, uint8_t *sec1);
+int __block_read(struct blkdev* dev, sector_t sector, size_t nr_sectors, void* buffer);
+int __blk_add_disk_partition(struct gendisk *disk, uint32_t index, uint64_t start_lba, uint64_t nr_sectors);
 
-#endif
+#endif /* __PARTITIONS_INTERNAL_H__ */

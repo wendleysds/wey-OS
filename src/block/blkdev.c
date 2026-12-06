@@ -162,8 +162,7 @@ int add_disk(struct gendisk* disk){
 
 	res = blk_scan_partitions(disk);
 	if (IS_ERR_VALUE(res) && res != -ENOENT) {
-		pr_err("BLK-core: failed to read \"%s\" partitions %d\n",
-				disk->name, res);
+		pr_err("BLK: %s: failed to read partitions %d\n", disk->name, res);
 	}
 
 	return SUCCESS;
