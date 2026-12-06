@@ -239,6 +239,47 @@ static void vt_clear_cells(struct vt_data *vt, unsigned int y, unsigned int x, u
 	}
 }
 
+static void vt_alt_screen(struct vt_data *vt, int enable, int save_cursor)
+{
+	if (!!vt->in_alt == !!enable)
+		return;
+
+	if (enable) {
+		if (!vt->alt_buffer) {
+			vt->alt_buffer = kmalloc(vt->screenbuffer_size);
+			if (!vt->alt_buffer) return;
+		}
+
+		if (save_cursor)
+			vt->alt_saved_cursor = vt->state;
+
+		unsigned short *tmp = vt->screenbuffer;
+		vt->screenbuffer = vt->alt_buffer;
+		vt->alt_buffer = tmp;
+		vt->in_alt = 1;
+
+		vt_clear_cells(vt, 0, 0, vt->vt_rows * vt->vt_cols);
+		vt_gotoxy(vt, 0, 0);
+	} else {
+		unsigned short *tmp = vt->screenbuffer;
+		vt->screenbuffer = vt->alt_buffer;
+		vt->alt_buffer = tmp;
+		vt->in_alt = 0;
+
+		if (save_cursor) {
+			vt->state = vt->alt_saved_cursor;
+			update_attr(vt);
+		}
+	}
+
+	vt->need_wrap = 0;
+	vt->vt_screen_start = (unsigned long)vt->screenbuffer;
+	vt->vt_screen_end   = vt->vt_screen_start + vt->screenbuffer_size;
+
+	if (vt_is_visible(vt))
+		vt_redraw(vt);
+}
+
 static void vt_csi_sgr(struct vt_data *vt)
 {
 	for (unsigned int i = 0; i <= vt->esc_nparams; i++) {
@@ -278,8 +319,18 @@ static void vt_csi_dispatch(struct vt_data *vt, char final)
 	int x = vt->state.x, y = vt->state.y;
 
 	if (vt->esc_private) {
-		if (p0 == 25 && (final == 'h' || final == 'l'))
-			vt->cursor_hidden = (final == 'l');
+		for (unsigned i = 0; i <= vt->esc_nparams; i++) {
+			unsigned p = vt->esc_params[i];
+			int set = (final == 'h');
+			if (final != 'h' && final != 'l') break;
+
+			switch (p) {
+			case 25:   vt->cursor_hidden = !set; break;
+			case 47:   vt_alt_screen(vt, set, 0); break;
+			case 1047: vt_alt_screen(vt, set, 0); break;
+			case 1049: vt_alt_screen(vt, set, 1); break;
+			}
+		}
 		return;
 	}
 

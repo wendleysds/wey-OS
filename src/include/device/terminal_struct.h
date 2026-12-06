@@ -90,6 +90,11 @@ struct vt_data{
 	unsigned char esc_private;     /* '?' depois do CSI */
 	unsigned char cursor_hidden;
 	unsigned char need_wrap;
+
+	/* Alternate screen */
+	unsigned short *alt_buffer;
+	struct vt_state alt_saved_cursor;
+	unsigned char in_alt;
 };
 
 struct vt {
