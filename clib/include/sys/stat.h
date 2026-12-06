@@ -15,4 +15,12 @@
  */
 int stat(const char *restrict pathname, struct stat *restrict statbuf);
 
+/**
+ * @brief Make directory
+ * @param pathname Path to the directory
+ * @param mode Mode of the directory
+ * @return 0 on success, -1 on error
+ */
+int mkdir(const char *pathname, mode_t mode);
+
 #endif /* SYS_STAT_H */

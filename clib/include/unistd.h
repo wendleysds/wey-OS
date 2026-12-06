@@ -234,6 +234,14 @@ int access(const char *path, int mode);
  */
 unsigned int sleep(unsigned int seconds);
 
+/**
+ * @brief Remove a directory
+ * 
+ * @param path Path to the directory
+ * @return 0 on success, -1 on error
+ */
+int rmdir(const char *path);
+
 /* man 0p unistd.h
 unsigned     alarm(unsigned);
 int          chown(const char *, uid_t, gid_t);
@@ -275,7 +283,6 @@ ssize_t      pread(int, void *, size_t, off_t);
 ssize_t      pwrite(int, const void *, size_t, off_t);
 ssize_t      readlink(const char *restrict, char *restrict, size_t);
 ssize_t      readlinkat(int, const char *restrict, char *restrict, size_t);
-int          rmdir(const char *);
 int          setegid(gid_t);
 int          seteuid(uid_t);
 int          setgid(gid_t);
