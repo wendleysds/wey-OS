@@ -313,6 +313,7 @@ const struct inode_operations ramfs_iops = {
 	.create = ramfs_create,
 	.rename = ramfs_rename,
 	.unlink = ramfs_unlink,
+	.link = ramfs_link,
 	.mkdir = ramfs_mkdir,
 	.rmdir = ramfs_rmdir,
 	.getattr = ramfs_getattr,
