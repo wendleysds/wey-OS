@@ -57,6 +57,7 @@
 #define SYS_stat 54
 #define SYS_link 55
 #define SYS_access 56
+#define SYS_utime 57
 
 #define syscall(no, ...) do_syscall(no, ##__VA_ARGS__)
 
