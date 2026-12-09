@@ -93,7 +93,7 @@ void inode_init_special(struct inode* inode, umode_t mode, dev_t dev){
 SYSCALL_DEFINE2(utime, __user const char*, filename, __user const struct utimbuf*, times){
 	struct utimbuf ktimebuf;
 
-	if(copy_from_user(&ktimebuf, times, sizeof(struct utimbuf))){
+	if(times && copy_from_user(&ktimebuf, times, sizeof(struct utimbuf))){
 		return -EFAULT;
 	}
 	
