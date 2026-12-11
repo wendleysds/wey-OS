@@ -6,8 +6,9 @@
 #include <lib/cpio.h>
 #include <lib/string.h>
 #include <fs/vfs.h>
-#include <fs/stat.h>
 #include <mm/page.h>
+
+#include <uapi/sys/stat.h>
 
 extern char __initramfs_start[];
 extern unsigned long __initramfs_size;

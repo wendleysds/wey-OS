@@ -48,6 +48,7 @@ static const keymap_entry_t qwerty_us_map[NR_KEYS] = {
 	[KEY_DOT]         = {'.', '>'},
 	[KEY_SLASH]       = {'/', '?'},
 
+	[KEY_ESC]       = {0x1B, 0x1B},
 	[KEY_SPACE]     = {' ', ' '},
 	[KEY_ENTER]     = {'\r', '\r'},
 	[KEY_TAB]       = {'\t', '\t'},

@@ -2,13 +2,13 @@
 #include <kernel/sched.h>
 #include <kernel/uaccess.h>
 #include <fs/fdtable.h>
-#include <fs/stat.h>
 #include <mm/vma.h>
 #include <mm/page.h>
 #include <mm/kmap.h>
 #include <lib/string.h>
 #include <def/errno.h>
 
+#include <uapi/sys/stat.h>
 #include <uapi/sys/mman.h>
 
 #define MMAP_BASE   0x40000000UL

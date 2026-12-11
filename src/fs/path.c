@@ -2,11 +2,12 @@
 #include <kernel/syscall.h>
 #include <kernel/sched.h>
 #include <fs/vfs.h>
-#include <fs/stat.h>
 #include <fs/dcache.h>
 #include <def/config.h>
 #include <def/errno.h>
 #include <lib/string.h>
+
+#include <uapi/sys/stat.h>
 
 extern struct mount *root_mount;
 

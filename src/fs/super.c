@@ -1,10 +1,11 @@
-#include <def/config.h>
-#include <def/errno.h>
+#include <kernel/init.h>
 #include <fs/vfs.h>
 #include <fs/dcache.h>
-#include <fs/stat.h>
-#include <kernel/init.h>
+#include <def/config.h>
+#include <def/errno.h>
 #include <lib/string.h>
+
+#include <uapi/sys/stat.h>
 
 static LIST_HEAD(file_systems);
 static spinlock_t file_system_lock;

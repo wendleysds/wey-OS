@@ -1,6 +1,5 @@
 #include <fs/vfs.h>
 #include <fs/dcache.h>
-#include <fs/stat.h>
 #include <lib/string.h>
 #include <lib/list.h>
 #include <sync/spinlock.h>

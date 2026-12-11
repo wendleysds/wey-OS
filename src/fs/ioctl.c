@@ -1,9 +1,10 @@
 #include <kernel/syscall.h>
 #include <kernel/sched.h>
 #include <fs/fdtable.h>
-#include <fs/stat.h>
 #include <fs/vfs.h>
 #include <def/errno.h>
+
+#include <uapi/sys/stat.h>
 
 static int check_file_ioctl(struct file *file, unsigned int fd, unsigned int cmd, unsigned long arg) {
     switch (cmd) {

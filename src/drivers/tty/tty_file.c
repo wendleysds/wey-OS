@@ -3,10 +3,10 @@
 #include <kernel/uaccess.h>
 #include <device/chrdev.h>
 #include <def/errno.h>
-#include <fs/stat.h>
 #include <fs/vfs.h>
 
 #include <uapi/sys/ioctls.h>
+#include <uapi/sys/stat.h>
 
 typedef long (*tty_ioctl_fn_t)(struct tty_struct *, unsigned long arg);
 

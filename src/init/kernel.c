@@ -10,7 +10,6 @@
 #include <def/errno.h>
 #include <def/linker.h>
 #include <fs/vfs.h>
-#include <fs/stat.h>
 #include <fs/fdtable.h>
 #include <fs/dcache.h>
 #include <mm/memory.h>
@@ -19,6 +18,7 @@
 #include <mm/mmu.h>
 
 #include <asm/page.h>
+#include <uapi/sys/stat.h>
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof(*(x)))
 

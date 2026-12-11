@@ -1,11 +1,12 @@
-#include <def/errno.h>
 #include <kernel/syscall.h>
 #include <kernel/sched.h>
 #include <kernel/uaccess.h>
 #include <fs/fdtable.h>
 #include <fs/vfs.h>
-#include <fs/stat.h>
 #include <fs/dcache.h>
+#include <def/errno.h>
+
+#include <uapi/sys/stat.h>
 
 extern struct mount *root_mount;
 

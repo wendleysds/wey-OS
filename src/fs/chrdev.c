@@ -4,7 +4,8 @@
 #include <def/config.h>
 #include <def/errno.h>
 #include <fs/vfs.h>
-#include <fs/stat.h>
+
+#include <uapi/sys/stat.h>
 
 #define CHRDEV_MAJOR_HASH_SIZE 31
 

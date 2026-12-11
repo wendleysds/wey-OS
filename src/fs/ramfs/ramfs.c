@@ -3,11 +3,11 @@
 #include <mm/pagecache.h>
 #include <def/errno.h>
 #include <fs/vfs.h>
-#include <fs/stat.h>
 #include <fs/dcache.h>
 #include <lib/string.h>
 #include <lib/assert.h>
 
+#include <uapi/sys/stat.h>
 #include "ramfs_internal.h"
 
 struct ramfs_sb {
@@ -79,7 +79,7 @@ static struct dentry* ramfs_mount(const struct file_system_type* self, const cha
 		return ERR_PTR(-ENOMEM);
 	}
 
-	root_inode->mode = S_IFDIR;
+	root_inode->mode = S_IFDIR | 0755;
 	root_inode->i_op = &ramfs_iops;
 	root_inode->i_fop = &ramfs_dir_fops;
 	root_inode->i_mapping->a_ops = &ramfs_aops;

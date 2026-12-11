@@ -4,8 +4,9 @@
 #include <def/config.h>
 #include <def/errno.h>
 #include <fs/vfs.h>
-#include <fs/stat.h>
 #include <fs/dcache.h>
+
+#include <uapi/sys/stat.h>
 
 #define F_OK 0
 #define X_OK 1

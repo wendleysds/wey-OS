@@ -6,9 +6,9 @@
 #include <def/errno.h>
 #include <fs/vfs.h>
 #include <fs/dcache.h>
-#include <fs/stat.h>
 #include <lib/div64.h>
 
+#include <uapi/sys/stat.h>
 #include <uapi/utime.h>
 
 struct inode* inode_alloc(struct super_block* sb){

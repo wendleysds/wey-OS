@@ -56,6 +56,9 @@
 55 i386 link sys_link
 56 i386 access sys_access
 57 i386 utime sys_utime
+#58 i386 symlink sys_symlink
+#59 i386 readlink sys_readlink
+#60 i386 lstat sys_lstat
 
 # tmp
 100 i386 tmp_vt_write sys_tmp_vt_write
