@@ -2,6 +2,7 @@
 #define _CLIB_SYS_MMAN_H
 
 #include_next <sys/mman.h>
+#include_next <sys/types.h>
 
 #include <stddef.h>
 
