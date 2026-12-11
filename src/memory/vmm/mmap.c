@@ -42,7 +42,7 @@ static inline prot_flags_t map_to_prot_flags(int flags)
 }
 
 static long mmap_check_args(vaddr_t addr, size_t len, int prot, int flags,
-                            off_t off, size_t *alen)
+							off_t off, size_t *alen)
 {
 	if (!len)
 		return -EINVAL;
@@ -99,11 +99,20 @@ static bool range_is_free_locked(struct mm_struct *mm, vaddr_t start, vaddr_t en
 	return true;
 }
 
+static struct vm_region *heap_vma_locked(struct mm_struct *mm, vaddr_t end)
+{
+	for (struct vm_region *r = mm->vma; r; r = r->next)
+		if (r->end == end && !r->file && (r->prot_flags & PROT_MAP_ANONYMOUS)
+			&& r->start >= mm->brk_start)
+			return r;
+	return NULL;
+}
+
 static vaddr_t find_free_area_locked(struct mm_struct *mm, vaddr_t hint, size_t len)
 {
 	if (hint && !(hint & (PAGE_SIZE - 1)) &&
-	    hint >= MMAP_BASE && hint <= MMAP_TOP && len <= MMAP_TOP - hint &&
-	    range_is_free_locked(mm, hint, hint + len))
+		hint >= MMAP_BASE && hint <= MMAP_TOP && len <= MMAP_TOP - hint &&
+		range_is_free_locked(mm, hint, hint + len))
 		return hint;
 
 	vaddr_t addr = MMAP_BASE;
@@ -327,4 +336,67 @@ SYSCALL_DEFINE2(munmap,
 		kfree(spare);
 
 	return err;
+}
+
+SYSCALL_DEFINE1(brk, __user void*, addr) {
+	struct mm_struct *mm = current->mm;
+	const vaddr_t new_addr = (vaddr_t)addr;
+
+	if (new_addr == 0 || new_addr == mm->brk){
+		return mm->brk;
+	}
+
+	struct vm_region *newr = vma_alloc(
+		MEM_USER | MEM_READ | MEM_WRITE,
+		PROT_MAP_PRIVATE | PROT_MAP_ANONYMOUS,
+		NULL, 0, 0);
+
+	struct vm_region *spare = kzalloc(sizeof(*spare));
+	struct vm_region *dead = NULL;
+
+	unsigned long irq;
+	spin_lock_irqsave(&mm->lock, &irq);
+
+	long ret = mm->brk;
+
+	if (new_addr < mm->brk_start || new_addr > MMAP_BASE)
+		goto out;
+
+	const vaddr_t old_end = ALIGN_UP(mm->brk, PAGE_SIZE);
+	const vaddr_t new_end = ALIGN_UP(new_addr, PAGE_SIZE);
+
+	if (new_end > old_end) {
+		if (!range_is_free_locked(mm, old_end, new_end))
+			goto out;
+
+		struct vm_region *heap = heap_vma_locked(mm, old_end);
+		if (heap) {
+			heap->end = new_end;
+		} else {
+			if (!newr) goto out;
+			newr->start = old_end;
+			newr->end = new_end;
+
+			if (__vma_insert(mm, newr)) goto out;
+
+			newr = NULL;
+		}
+	} else if (new_end < old_end) {
+		if (!spare) goto out;
+		if (__vma_unlink_range(mm, new_end, old_end, &spare, &dead))
+			goto out;
+
+		unmap_and_put_pages(mm, new_end, old_end - new_end);
+	}
+
+	mm->brk = new_addr;
+	ret = new_addr;
+
+out:
+	spin_unlock_irqrestore(&mm->lock, &irq);
+
+	__vma_free_list(dead);
+	if (spare) kfree(spare);
+	if (newr)  kfree(newr);
+	return ret;
 }
