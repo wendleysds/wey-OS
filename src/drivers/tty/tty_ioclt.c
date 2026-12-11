@@ -1,5 +1,6 @@
 #include <kernel/uaccess.h>
 #include <kernel/sched.h>
+#include <kernel/printk.h>
 #include <lib/string.h>
 #include <device/tty.h>
 #include <def/errno.h>
@@ -103,6 +104,7 @@ static long TTY_IOCTL_TIOCGPGRP(struct tty_struct *tty, unsigned long arg){
 
 static long TTY_IOCTL_TIOCSCTTY(struct tty_struct *tty, unsigned long arg) {
     if (current->sid != current->pid) {
+        pr_debug("Current is not the session owner\n");
         return -EPERM;
     }
 
@@ -114,6 +116,7 @@ static long TTY_IOCTL_TIOCSCTTY(struct tty_struct *tty, unsigned long arg) {
     }
 
     if (tty->session_sid != 0) {
+        pr_debug("TTY has a SID=%d\n", tty->session_sid);
         if (arg != 1)
             return -EPERM;
 

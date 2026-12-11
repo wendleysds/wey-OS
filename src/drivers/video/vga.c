@@ -92,10 +92,6 @@ static void vga_putc(struct vt_data *vt, uint16_t ca, unsigned int x, unsigned i
 	*(uint16_t *)addr = (uint16_t)ca;
 }
 
-static void vga_clean(struct vt_data *vt){
-	
-}
-
 static void vga_cursor(struct vt_data *vt, uint8_t enabled){
 	if (!vt->vt_is_text_mode)
 		return;
@@ -181,7 +177,6 @@ const struct consw vgadrv_consw = {
 	.init = vga_init,
 	.setup = vga_setup,
 	.putc = vga_putc,
-	.clean = vga_clean,
 	.cursor = vga_cursor,
 	.scroll = vga_scroll,
 	.build_attr = vga_build_attr,

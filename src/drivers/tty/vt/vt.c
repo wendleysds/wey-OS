@@ -50,6 +50,7 @@ static int vt_data_con_setup(struct vt_data *vt){
 	vgadrv_consw.init(vt);
 
 	vt->vt_size_row = vt->vt_cols << 1; // char + attr
+	vt->vt_is_text_mode = (video_info.bpp == 0);
 	vt->screenbuffer_size = vt->vt_rows * vt->vt_size_row;
 	if(!vt->screenbuffer_size){
 		return -EINVAL;
@@ -70,6 +71,22 @@ static void vt_data_setup(struct vt_data *vt){
 	vt->state.intensity = TERMINAL_INTENSITY_NORMAL;
 	update_attr(vt);
 	spinlock_init(&vt->lock);
+}
+
+static void vt_clear_cells(struct vt_data *vt, unsigned int y, unsigned int x, unsigned int count){
+	vt->need_wrap = 0;
+	unsigned int pos = y * vt->vt_cols + x;
+	unsigned int total = vt->vt_rows * vt->vt_cols;
+
+	if (pos >= total) return;
+	if (count > total - pos) count = total - pos;
+
+	for (unsigned int i = 0; i < count; i++, pos++) {
+		vt->screenbuffer[pos] = vt->vt_erase_char;
+		if (vt_is_visible(vt))
+			vt->vt_sw->putc(vt, vt->vt_erase_char,
+				pos % vt->vt_cols, pos / vt->vt_cols);
+	}
 }
 
 static __init int vt_early_alloc(){
@@ -140,6 +157,8 @@ static int vt_alloc(int currcon){
 
 	vt->id = currcon;
 	terminals[currcon].data = vt;
+
+	vt_clear_cells(vt, 0, 0, vt->vt_rows * vt->vt_cols);
 
 	spin_unlock(&console_lock);
 	return SUCCESS;
@@ -220,23 +239,6 @@ static void vt_gotoxy(struct vt_data *vt, int x, int y)
 	if (y >= (int)vt->vt_rows) y = vt->vt_rows - 1;
 	vt->state.x = x;
 	vt->state.y = y;
-}
-
-static void vt_clear_cells(struct vt_data *vt, unsigned int y, unsigned int x, unsigned int count)
-{
-	vt->need_wrap = 0;
-	unsigned int pos = y * vt->vt_cols + x;
-	unsigned int total = vt->vt_rows * vt->vt_cols;
-
-	if (pos >= total) return;
-	if (count > total - pos) count = total - pos;
-
-	for (unsigned int i = 0; i < count; i++, pos++) {
-		vt->screenbuffer[pos] = vt->vt_erase_char;
-		if (vt_is_visible(vt))
-			vt->vt_sw->putc(vt, vt->vt_erase_char,
-				pos % vt->vt_cols, pos / vt->vt_cols);
-	}
 }
 
 static void vt_alt_screen(struct vt_data *vt, int enable, int save_cursor)
@@ -520,10 +522,8 @@ static void vt_switch(int new_vt){
 	cur_vt = new_vt;
 
 	old->vt_sw->cursor(old, 0);
-
 	vt_redraw(new);
-
-	new->vt_sw->cursor(new, 1);
+	new->vt_sw->cursor(new, !new->cursor_hidden);
 
 	spin_unlock(&console_lock);
 }
@@ -531,11 +531,11 @@ static void vt_switch(int new_vt){
 void vt_puts(struct vt_data *vt, const char *s){
 	spin_lock(&vt->lock);
 
-	vt->vt_sw->cursor(vt, 0);
+	if (vt_is_visible(vt)) vt->vt_sw->cursor(vt, 0);
 	while (*s) {
 		vt_feed(vt, *s++);
 	}
-	vt->vt_sw->cursor(vt, !vt->cursor_hidden);
+	if (vt_is_visible(vt)) vt->vt_sw->cursor(vt, !vt->cursor_hidden);
 
 	spin_unlock(&vt->lock);
 }
@@ -543,11 +543,11 @@ void vt_puts(struct vt_data *vt, const char *s){
 static void vt_write(struct vt_data *vt, const char *buf, int length){
 	spin_lock(&vt->lock);
 
-	vt->vt_sw->cursor(vt, 0);
+	if (vt_is_visible(vt)) vt->vt_sw->cursor(vt, 0);
 	for(int i = 0; i < length; i++){
 		vt_feed(vt, buf[i]);
 	}
-	vt->vt_sw->cursor(vt, !vt->cursor_hidden);
+	if (vt_is_visible(vt)) vt->vt_sw->cursor(vt, !vt->cursor_hidden);
 
 	spin_unlock(&vt->lock);
 }
@@ -591,12 +591,9 @@ static int __init terminal_common_init(int early){
 		res = vt_alloc(FIRST_VT_INDEX);
 	}
 
-	if(IS_ERR_VALUE(res)){
+	if(res < 0){
 		return res;
 	}
-
-	if(video_info.bpp == 0)
-		terminals[FIRST_VT_INDEX].data->vt_is_text_mode = 1;
 
 	if(!early) {
 		vgadrv_consw.exit_early();
@@ -605,7 +602,6 @@ static int __init terminal_common_init(int early){
 	cur_vt = last_vt = FIRST_VT_INDEX;
 
 	printk_set_echo(vt_write_current_active);
-
 	printk_show_buffer();
 
 	return SUCCESS;
