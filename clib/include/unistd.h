@@ -259,6 +259,21 @@ int link(const char *oldpath, const char *newpath);
  */
 int unlink(const char *path);
 
+/**
+ * Adjust the program break
+ * @param addr The new program break
+ * @return 0 on success, -1 on error
+ */ 
+int brk(void *addr);
+
+/**
+ * Adjust the program break
+ * @param increment The amount to increase the program break by
+ * @return The new program break, or -1 on error
+ */
+void *sbrk(intptr_t increment);
+
+
 /* man 0p unistd.h
 unsigned     alarm(unsigned);
 int          chown(const char *, uid_t, gid_t);
