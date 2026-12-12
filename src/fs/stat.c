@@ -8,10 +8,31 @@
 
 #include <uapi/sys/stat.h>
 
+int vfs_simple_getattr(struct inode *ino, struct stat *statbuf){
+    statbuf->st_ino = ino->ino;
+	statbuf->st_size = ino->size;
+	statbuf->st_blocks = ino->blocks;
+
+	statbuf->st_uid = 0;
+	statbuf->st_gid = 0;
+
+	statbuf->st_dev = ino->dev;
+	statbuf->st_nlink = ino->nlink;
+	statbuf->st_mode = ino->mode;
+
+    statbuf->st_atim.tv_sec = ino->atime;
+    statbuf->st_ctim.tv_sec = ino->ctime;
+    statbuf->st_mtim.tv_sec = ino->mtime;
+
+    return 0;
+}
+
 int vfs_getattr(const char *restrict path, struct stat *restrict statbuf){
     if(!path || !statbuf){
         return -EINVAL;
     }
+
+    memset(statbuf, 0, sizeof(struct stat));
 
     struct dentry *d = vfs_walk(path);
     if(IS_ERR(d)){
@@ -23,13 +44,12 @@ int vfs_getattr(const char *restrict path, struct stat *restrict statbuf){
     dentry_put(d);
 
     int res;
-
-    if(!ino->i_op || !ino->i_op->getattr){
-        res = -ENOSYS;
+    if(ino->i_op && ino->i_op->getattr){
+        res = ino->i_op->getattr(ino, statbuf);
         goto out;
     }
 
-    res = ino->i_op->getattr(ino, statbuf);
+    res = vfs_simple_getattr(ino, statbuf);
 
 out:
     inode_put(ino);

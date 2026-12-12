@@ -233,26 +233,7 @@ out:
 	return err;
 }
 
-static int ramfs_getattr(struct inode *ino, struct stat* restrict statbuf){
-	statbuf->st_ino = ino->ino;
-	statbuf->st_size = ino->size;
-	statbuf->st_blocks = ino->blocks;
-
-	statbuf->st_uid = 0;
-	statbuf->st_gid = 0;
-
-	statbuf->st_dev = ino->dev;
-	statbuf->st_nlink = ino->nlink;
-	statbuf->st_mode = ino->mode;
-
-	statbuf->st_atim.tv_sec = ino->atime;
-	statbuf->st_ctim.tv_sec = ino->ctime;
-	statbuf->st_mtim.tv_sec = ino->mtime;
-
-	return OK;
-}
-
-static int ramfs_setarrt(struct inode *ino, struct iattr* attr){
+static int ramfs_setattr(struct inode *ino, struct iattr* attr){
 	if(attr->valid & ATTR_MODE)
 		ino->mode = attr->mode;
 
@@ -315,7 +296,6 @@ const struct inode_operations ramfs_iops = {
 	.link = ramfs_link,
 	.mkdir = ramfs_mkdir,
 	.rmdir = ramfs_rmdir,
-	.getattr = ramfs_getattr,
-	.setattr = ramfs_setarrt,
+	.setattr = ramfs_setattr,
 	.mknod = ramfs_mknod
 };
