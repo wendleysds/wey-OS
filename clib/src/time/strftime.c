@@ -20,107 +20,146 @@ static const char *const __months_full[] = {
     "July", "August", "September", "October", "November", "December"
 };
 
+static int append_fmt(char **out, size_t *rem, const char *fmt, ...) {
+    if (*rem <= 1) return -1;
+
+    va_list args;
+    va_start(args, fmt);
+    int written = vsnprintf(*out, *rem, fmt, args);
+    va_end(args);
+
+    if (written < 0 || (size_t)written >= *rem) {
+        return -1;
+    }
+
+    *out += written;
+    *rem -= written;
+    return 0;
+}
+
+static int append_char(char **out, size_t *rem, char c) {
+    if (*rem <= 1) return -1;
+    **out = c;
+    (*out)++;
+    (*rem)--;
+    return 0;
+}
+
 size_t strftime(char *s, size_t max, const char *format, const struct tm *tm) {
-    if (!s || !max || !format || !tm) return 0;
+    if (!s || max == 0 || !format || !tm) return 0;
 
     char *out = s;
-    size_t remaining = max;
+    size_t rem = max;
 
-    while (*format && remaining > 1) {
+    while (*format) {
         if (*format != '%') {
-            *out++ = *format++;
-            remaining--;
+            if (append_char(&out, &rem, *format++) < 0) goto overflow;
             continue;
         }
 
         format++;
-        int written = 0;
+        if (!*format) {
+            if (append_char(&out, &rem, '%') < 0) goto overflow;
+            break;
+        }
 
+        int err = 0;
         switch (*format) {
             case 'Y':
-                written = snprintf(out, remaining, "%04d", tm->tm_year + 1900);
+                err = append_fmt(&out, &rem, "%04d", tm->tm_year + 1900);
                 break;
-            case 'y':
-                written = snprintf(out, remaining, "%02d", (tm->tm_year + 1900) % 100);
+            case 'y': {
+                int year = (tm->tm_year + 1900) % 100;
+                if (year < 0) year = -year;
+                err = append_fmt(&out, &rem, "%02d", year);
                 break;
+            }
             case 'm':
-                written = snprintf(out, remaining, "%02d", tm->tm_mon + 1);
+                err = append_fmt(&out, &rem, "%02d", tm->tm_mon + 1);
                 break;
             case 'd':
-                written = snprintf(out, remaining, "%02d", tm->tm_mday);
+                err = append_fmt(&out, &rem, "%02d", tm->tm_mday);
                 break;
             case 'e':
-                written = snprintf(out, remaining, "%2d", tm->tm_mday);
+                err = append_fmt(&out, &rem, "%2d", tm->tm_mday);
                 break;
             case 'j':
-                written = snprintf(out, remaining, "%03d", tm->tm_yday + 1);
+                err = append_fmt(&out, &rem, "%03d", tm->tm_yday + 1);
                 break;
             case 'F':
-                written = snprintf(out, remaining, "%04d-%02d-%02d", 
-                                   tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday);
+                err = append_fmt(&out, &rem, "%04d-%02d-%02d",
+                                 tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday);
                 break;
             case 'H':
-                written = snprintf(out, remaining, "%02d", tm->tm_hour);
+                err = append_fmt(&out, &rem, "%02d", tm->tm_hour);
                 break;
-            case 'I':
-                written = snprintf(out, remaining, "%02d", (tm->tm_hour % 12 == 0) ? 12 : tm->tm_hour % 12);
+            case 'I': {
+                int hour12 = tm->tm_hour % 12;
+                err = append_fmt(&out, &rem, "%02d", (hour12 == 0) ? 12 : hour12);
                 break;
+            }
             case 'M':
-                written = snprintf(out, remaining, "%02d", tm->tm_min);
+                err = append_fmt(&out, &rem, "%02d", tm->tm_min);
                 break;
             case 'S':
-                written = snprintf(out, remaining, "%02d", tm->tm_sec);
+                err = append_fmt(&out, &rem, "%02d", tm->tm_sec);
                 break;
             case 'T':
-                written = snprintf(out, remaining, "%02d:%02d:%02d", 
-                                   tm->tm_hour, tm->tm_min, tm->tm_sec);
+                err = append_fmt(&out, &rem, "%02d:%02d:%02d",
+                                 tm->tm_hour, tm->tm_min, tm->tm_sec);
                 break;
             case 'a':
                 if (tm->tm_wday >= 0 && tm->tm_wday <= 6)
-                    written = snprintf(out, remaining, "%s", __days_abbrev[tm->tm_wday]);
+                    err = append_fmt(&out, &rem, "%s", __days_abbrev[tm->tm_wday]);
                 break;
             case 'A':
                 if (tm->tm_wday >= 0 && tm->tm_wday <= 6)
-                    written = snprintf(out, remaining, "%s", __days_full[tm->tm_wday]);
+                    err = append_fmt(&out, &rem, "%s", __days_full[tm->tm_wday]);
                 break;
             case 'b':
             case 'h':
                 if (tm->tm_mon >= 0 && tm->tm_mon <= 11)
-                    written = snprintf(out, remaining, "%s", __months_abbrev[tm->tm_mon]);
+                    err = append_fmt(&out, &rem, "%s", __months_abbrev[tm->tm_mon]);
                 break;
             case 'B':
                 if (tm->tm_mon >= 0 && tm->tm_mon <= 11)
-                    written = snprintf(out, remaining, "%s", __months_full[tm->tm_mon]);
+                    err = append_fmt(&out, &rem, "%s", __months_full[tm->tm_mon]);
                 break;
             case 'p':
-                written = snprintf(out, remaining, "%s", (tm->tm_hour >= 12) ? "PM" : "AM");
+                err = append_fmt(&out, &rem, "%s", (tm->tm_hour >= 12) ? "PM" : "AM");
                 break;
+            case 'z': {
+                long offset = tm->tm_gmtoff;
+                char sign = (offset < 0) ? '-' : '+';
+                if (offset < 0) offset = -offset;
 
+                int hours = (int)(offset / 3600);
+                int mins  = (int)((offset % 3600) / 60);
+                err = append_fmt(&out, &rem, "%c%02d%02d", sign, hours, mins);
+                break;
+            }
             case 'n':
-                written = snprintf(out, remaining, "\n");
+                err = append_char(&out, &rem, '\n');
                 break;
             case 't':
-                written = snprintf(out, remaining, "\t");
+                err = append_char(&out, &rem, '\t');
                 break;
             case '%':
-                written = snprintf(out, remaining, "%%");
+                err = append_char(&out, &rem, '%');
                 break;
-
             default:
-                written = snprintf(out, remaining, "%%%c", *format);
+                err = append_fmt(&out, &rem, "%%%c", *format);
                 break;
         }
 
-        if (written < 0 || (size_t)written >= remaining) {
-            *out = '\0';
-            return 0;
-        }
-
-        out += written;
-        remaining -= written;
+        if (err < 0) goto overflow;
         format++;
     }
 
     *out = '\0';
     return (size_t)(out - s);
+
+overflow:
+    *s = '\0';
+    return 0;
 }
