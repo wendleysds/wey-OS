@@ -59,3 +59,4 @@
 #58 i386 symlink sys_symlink
 #59 i386 readlink sys_readlink
 #60 i386 lstat sys_lstat
+61 i386 sigprocmask sys_sigprocmask

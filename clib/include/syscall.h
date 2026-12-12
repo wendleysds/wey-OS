@@ -58,6 +58,10 @@
 #define SYS_link 55
 #define SYS_access 56
 #define SYS_utime 57
+#define SYS_symlink 58
+#define SYS_readlink 59
+#define SYS_lstat 60
+#define SYS_sigprocmask 61
 
 #define syscall(no, ...) do_syscall(no, ##__VA_ARGS__)
 

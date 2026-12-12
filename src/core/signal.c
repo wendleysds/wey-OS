@@ -190,3 +190,36 @@ SYSCALL_DEFINE3(sigaction,
 
     return 0;
 }
+
+SYSCALL_DEFINE3(sigprocmask, int, how, const sigset_t *restrict, set, sigset_t *restrict, oldset) {
+    struct task* cur = current;
+
+    if (oldset) {
+        if (copy_to_user(oldset, &cur->sig_blocked, sizeof(sigset_t))) {
+            return -EFAULT;
+        }
+    }
+
+    if (set) {
+        sigset_t new_mask;
+        if (copy_from_user(&new_mask, set, sizeof(sigset_t))) {
+            return -EFAULT;
+        }
+
+        switch (how) {
+            case SIG_BLOCK:
+                cur->sig_blocked |= new_mask;
+                break;
+            case SIG_UNBLOCK:
+                cur->sig_blocked &= ~new_mask;
+                break;
+            case SIG_SETMASK:
+                cur->sig_blocked = new_mask;
+                break;
+            default:
+                return -EINVAL;
+        }
+    }
+
+    return 0;
+}

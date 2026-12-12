@@ -104,6 +104,25 @@ int sigaction(int signum, const struct sigaction *restrict act, struct sigaction
  */
 int sigemptyset(sigset_t *set);
 
+/**
+ * @brief Set the signal mask.
+ * 
+ * @param how The operation to perform.
+ * @param set The signal set to set.
+ * @param oldset The old signal set to save.
+ * @return int Returns 0 on success, -1 on failure.
+ */
+int sigprocmask(int how, const sigset_t *restrict set, sigset_t *restrict oldset);
+
+/**
+ * @brief Add a signal to a signal set.
+ * 
+ * @param set The signal set to add the signal to.
+ * @param signum The signal number to add.
+ * @return int Returns 0 on success, -1 on failure.
+ */
+int sigaddset(sigset_t *set, int signum);
+
 // sighs and signals:
 //     kill      send a signal to a process (or group of processes)
 //     killpg    send a signal to a process group
@@ -143,7 +162,6 @@ int pthread_kill(pthread_t, int);
 int pthread_sigmask(int, const sigset_t *restrict, sigset_t *restrict);
 int raise(int);
 int sigaction(int, const struct sigaction *restrict, struct sigaction *restrict);
-int sigaddset(sigset_t *, int);
 int sigaltstack(const stack_t *restrict, stack_t *restrict);
 int sigdelset(sigset_t *, int);
 int sigfillset(sigset_t *);
@@ -154,7 +172,6 @@ int sigismember(const sigset_t *, int);
 void (*signal(int, void (*)(int)))(int);
 int sigpause(int);
 int sigpending(sigset_t *);
-int sigprocmask(int, const sigset_t *restrict, sigset_t *restrict);
 int sigqueue(pid_t, int, union sigval);
 int sigrelse(int);
 void (*sigset(int, void (*)(int)))(int);
