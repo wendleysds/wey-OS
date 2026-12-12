@@ -1,4 +1,3 @@
-#include <kernel/syscall.h>
 #include <kernel/interrupt.h>
 #include <kernel/kallsyms.h>
 #include <kernel/device.h>
@@ -10,8 +9,6 @@
 #include <lib/stdio.h>
 #include <def/errno.h>
 #include <def/linker.h>
-#include <fs/vfs.h>
-#include <fs/fdtable.h>
 #include <fs/dcache.h>
 #include <mm/memory.h>
 #include <mm/memblock.h>
@@ -204,9 +201,4 @@ __no_return __init void kmain(){
 	interrupts_enable();
 
 	while(1) cpu_relax();
-}
-
-SYSCALL_DEFINE2(tmp_vt_write, const char*, str, int, len){
-	printk("%.*s", len, str);
-	return len;
 }
