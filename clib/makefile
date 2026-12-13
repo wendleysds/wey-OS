@@ -54,9 +54,12 @@ CFLAGS := -m32 \
     -MMD -MP
 
 ASFLAGS := -f elf32 -Iinclude/
-
-# ARFLAGS
 ARFLAGS := rcs
+
+ifdef DEBUG
+  CFLAGS += -g
+  ASFLAGS += -g
+endif
 
 # Sources and Objects
 SRC_DIR       := src

@@ -1,4 +1,6 @@
-#include <kernel/init.h>
+#include <kernel/syscall.h>
+#include <kernel/uaccess.h>
+#include <mm/kmap.h>
 #include <fs/vfs.h>
 #include <fs/dcache.h>
 #include <def/config.h>
@@ -8,14 +10,12 @@
 #include <uapi/sys/stat.h>
 
 static LIST_HEAD(file_systems);
-static spinlock_t file_system_lock;
-
+static DEFINE_SPINLOCK(file_system_lock);
+static DEFINE_SPINLOCK(mount_lock);
 struct mount *root_mount = NULL;
-static spinlock_t mount_lock;
 
 void vfs_register_filesystem(struct file_system_type *fs) {
 	spin_lock(&file_system_lock);
-	INIT_LIST_HEAD(&fs->list);
 	list_add(&fs->list, &file_systems);
 	spin_unlock(&file_system_lock);
 }
@@ -131,7 +131,7 @@ struct dentry *d_make_root(struct inode *root_inode) {
 	return dcache_add(NULL, &root_name, root_inode);
 }
 
-int vfs_mount(const char *source, const char *mountpoint, const char *fs_name, unsigned int flags, void *data) {
+int vfs_mount(const char *source, const char *mountpoint, const char *fs_name, unsigned long flags, const void *data) {
 	const struct file_system_type *target_fs = find_fs_by_name(fs_name);
 	struct path target_point;
 	struct mount *mount = NULL;
@@ -246,12 +246,83 @@ int vfs_umount(const char *mountpoint) {
 	return ret;
 }
 
-static __init int vfs_super_init() {
-	root_mount = NULL;
-	INIT_LIST_HEAD(&file_systems);
-	spinlock_init(&file_system_lock);
-	spinlock_init(&mount_lock);
+static int copy_mount_data(__user const void *data, void** dest, struct page **out_page){
+	struct page *page = page_alloc(0, PG_KERNEL);
+	if (!page) return -ENOMEM;
+
+	void* ptr = NULL;
+
+	if(page_is_highmem(page)){
+		ptr = kmap(page);
+	}else{
+		ptr = (void*)page_to_virt(page);
+	}
+
+	if(!ptr){
+		page_free(page);
+		return -ENOMEM;
+	}
+
+	const int rem = copy_from_user(ptr, data, PAGE_SIZE);
+	if (rem < 0 || rem == PAGE_SIZE) {
+		page_free(page);
+		return rem < 0 ? rem : -EFAULT;
+	}
+	memset((char*)ptr + (PAGE_SIZE - rem), 0, rem);
+
+	*dest = ptr;
+	*out_page = page;
+	
 	return SUCCESS;
 }
 
-core_initcall(vfs_super_init);
+SYSCALL_DEFINE5(mount,
+	__user const char *, source, __user const char *, target,
+    __user const char *, filesystemtype, unsigned long, mountflags,
+    __user const void *, data
+){
+	char kpath_source[PATH_MAX];
+	char kpath_target[PATH_MAX];
+	char kvfs_name[32];
+	int res;
+
+	if(source){
+		res = path_copy_from_user(kpath_source, source, PATH_MAX);
+		if (res < 0) return res;
+	}else{
+		kpath_source[0] = '\0';
+	}
+
+	res = path_copy_from_user(kpath_target, target, PATH_MAX);
+	if (res < 0) return res;
+
+	res = path_copy_from_user(kvfs_name, filesystemtype, sizeof(kvfs_name));
+	if (res < 0) return res;
+
+	void *kdata = NULL;
+	struct page *page = NULL;
+
+	if(data){
+		res = copy_mount_data(data, &kdata, &page);
+		if (res < 0) return res;
+	}
+	
+	res = vfs_mount(kpath_source, kpath_target, kvfs_name, mountflags, kdata);
+	
+	if(page) {
+		if(page_is_highmem(page))
+			kunmap(page);
+
+		page_free(page);
+	}
+
+	return res;
+}
+
+SYSCALL_DEFINE1(umount, __user const char*, mountpath){
+	char kpath[PATH_MAX];
+	int len = path_copy_from_user(kpath, mountpath, PATH_MAX);
+	if (len < 0) return len;
+
+	return vfs_umount(kpath);
+}

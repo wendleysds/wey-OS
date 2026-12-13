@@ -5,6 +5,7 @@
 #include <def/compile.h>
 #include <lib/list.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 #define MAX_ORDER 11
 
@@ -64,6 +65,10 @@ static inline void page_put(struct page* page){
 
 static inline void page_get(struct page* page){
 	atomic_inc(&page->refcount);
+}
+
+static inline bool page_is_highmem(struct page* page){
+	return (page->flags & PG_HIGHMEM);
 }
 
 #endif

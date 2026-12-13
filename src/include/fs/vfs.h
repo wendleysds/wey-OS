@@ -125,11 +125,10 @@ struct inode_operations {
 
 struct file_system_type{
 	const char *name;
-
-	struct dentry* (*mount)(const struct file_system_type*, const char* dev_name, void* data);
-	void (*unmount)(struct super_block*);
-
 	struct list_head list;
+
+	struct dentry* (*mount)(const struct file_system_type* self, const char* source, const void* data);
+	void (*unmount)(struct super_block*);
 };
 
 struct super_block {
@@ -176,7 +175,7 @@ struct path {
 extern const struct file_operations def_blk_fops;
 extern const struct file_operations def_chr_fops;
 
-int vfs_mount(const char* source, const char *mountpoint, const char *filesystemtype, unsigned int flags, void* data);
+int vfs_mount(const char* source, const char *mountpoint, const char *filesystemtype, unsigned long flags, const void* data);
 int vfs_umount(const char *mountpoint);
 
 int vfs_lookup_path(struct dentry *parent, struct qstr *name, struct path *res);
