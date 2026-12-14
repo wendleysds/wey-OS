@@ -34,7 +34,7 @@ struct file* vfs_open(const char *restrict path, int flags, umode_t mode) {
 		if (IS_ERR(parent_dentry)) {
 
 			// Edge case: opening "/" as a directory
-			if (PTR_ERR(parent_dentry) == -EINVAL && path[0] == '/' && path[1] == '\0') {
+			if (PTR_ERR(parent_dentry) == -ENOENT && path[0] == '/' && path[1] == '\0') {
 				ino = root_mount->mnt_root->inode;
 				inode_get(ino);
 				if (flags & O_EXCL) { 

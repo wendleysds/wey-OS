@@ -9,6 +9,8 @@
 
 #include <uapi/sys/stat.h>
 
+#define WALK_PARENT BIT(0)
+
 extern struct mount *root_mount;
 
 int path_iterate(const char** cursor, struct qstr *comp, int *has_trailing_slash) {
@@ -79,156 +81,104 @@ int vfs_lookup_path(struct dentry *parent, struct qstr *name, struct path *res){
 	return SUCCESS;
 }
 
-int vfs_walk_path(const char *path, struct path *res) {
+static int path_walk(const char *path, unsigned int flags, struct path *res, struct qstr *last, int *trailing_slash)
+{
 	if (!root_mount) return -EINVAL;
+	if (!path || ((flags & WALK_PARENT) && !*path)) return -ENOENT;
 
-	struct mount *curr_mnt;
-    struct dentry *curr_dentry;
+	struct mount *mnt;
+	struct dentry *cur;
 
-    if (path[0] == '/') {
-        curr_mnt = root_mount;
-        curr_dentry = root_mount->mnt_root;
-    } else {
-        if (current && current->cwd.dentry) {
-            curr_dentry = current->cwd.dentry;
-            curr_mnt = current->cwd.mount;
-        } else {
-            curr_mnt = root_mount;
-            curr_dentry = root_mount->mnt_root;
-        }
-    }
-
-	dentry_get(curr_dentry);
+	if (path[0] == '/' || !current || !current->cwd.dentry) {
+		mnt = root_mount;
+		cur = root_mount->mnt_root;
+	} else {
+		mnt = current->cwd.mount;
+		cur = current->cwd.dentry;
+	}
+	dentry_get(cur);
 
 	const char *cursor = path;
 	struct qstr comp;
-	int trailing_slash = 0;
+	int has_slash = 0;
 
-	while (path_iterate(&cursor, &comp, &trailing_slash)) {
-		if (comp.len == 1 && comp.name[0] == '.') {
-			continue;
+	while (path_iterate(&cursor, &comp, &has_slash)) {
+		if (flags & WALK_PARENT) {
+			const char *tmp = cursor;
+			struct qstr nxt;
+			int nxt_slash = 0;
+
+			if (!path_iterate(&tmp, &nxt, &nxt_slash)) {
+				*last = comp;
+				if (trailing_slash) *trailing_slash = has_slash;
+				res->mount = mnt;
+				res->dentry = cur;
+				return SUCCESS;
+			}
 		}
 
+		if (comp.len == 1 && comp.name[0] == '.')
+			continue;
+
 		if (comp.len == 2 && comp.name[0] == '.' && comp.name[1] == '.') {
-			if (curr_dentry == root_mount->mnt_root) {
+			if (cur == root_mount->mnt_root)
+				continue;
+
+			if (cur == mnt->mnt_root) {
+				struct dentry *up = dentry_get(mnt->mnt_mountpoint->parent);
+				dentry_put(cur);
+				cur = up;
+				mnt = mnt->parent;
 				continue;
 			}
 
-			if (curr_dentry == curr_mnt->mnt_root && curr_mnt != root_mount) {
-				struct mount *parent_mnt = curr_mnt->parent;
-				struct dentry *mountpoint = curr_mnt->mnt_mountpoint;
-				struct dentry *parent_dentry = dentry_get(mountpoint->parent);
-				dentry_put(curr_dentry);
-				curr_dentry = parent_dentry;
-				curr_mnt = parent_mnt;
-				continue;
-			}
-
-			struct dentry *parent_dentry = dentry_get(curr_dentry->parent);
-			dentry_put(curr_dentry);
-			curr_dentry = parent_dentry;
+			struct dentry *up = dentry_get(cur->parent);
+			dentry_put(cur);
+			cur = up;
 			continue;
 		}
 
 		struct path next;
-		int err = vfs_lookup_path(curr_dentry, &comp, &next);
+		int err = vfs_lookup_path(cur, &comp, &next);
 		if (err != SUCCESS) {
-			dentry_put(curr_dentry);
+			dentry_put(cur);
 			return err;
 		}
 
-		struct dentry *next_dentry = next.dentry;
-		dentry_put(curr_dentry);
-		curr_dentry = next_dentry;
+		dentry_put(cur);
+		cur = next.dentry;
 
 		if (next.mount) {
-			struct mount *next_mnt = next.mount;
-			struct dentry *mounted_root = next_mnt->mnt_root;
-
-			dentry_get(mounted_root);
-			dentry_put(curr_dentry);
-			curr_dentry = mounted_root;
-			curr_mnt = next_mnt;
+			struct dentry *mroot = dentry_get(next.mount->mnt_root);
+			dentry_put(cur);
+			cur = mroot;
+			mnt = next.mount;
 		}
 	}
 
-	// POSIX: if path ends with slash, and the target is not a directory, return -ENOTDIR
-	if (trailing_slash && !S_ISDIR(curr_dentry->inode->mode)) {
-		dentry_put(curr_dentry);
+	if (flags & WALK_PARENT) {
+		dentry_put(cur);
+		return -ENOENT;
+	}
+
+	if (has_slash && !S_ISDIR(cur->inode->mode)) {
+		dentry_put(cur);
 		return -ENOTDIR;
 	}
 
-	res->mount = curr_mnt;
-	res->dentry = curr_dentry;
+	res->mount = mnt;
+	res->dentry = cur;
 	return SUCCESS;
 }
 
-struct dentry* vfs_walk_parent(const char *path, struct qstr *last, int *trailing_slash) {
-	if (!root_mount) return ERR_PTR(-EINVAL);
-	if (!path || *path == '\0') return ERR_PTR(-ENOENT);
+int vfs_walk_path(const char *path, struct path *res) {
+	return path_walk(path, 0, res, NULL, NULL);
+}
 
-	struct dentry *cur;
-	if (path[0] == '/') {
-		cur = root_mount->mnt_root;
-	} else if (current && current->cwd.dentry) {
-		cur = current->cwd.dentry;
-	} else {
-		cur = root_mount->mnt_root;
-	}
-	dentry_get(cur);
-
-	struct qstr comp;
-	const char* cursor = path;
-	int has_slash = 0;
-
-	while (path_iterate(&cursor, &comp, &has_slash)) {
-		const char* tmp = cursor;
-		struct qstr next;
-		int next_has_slash = 0;
-
-		if (!path_iterate(&tmp, &next, &next_has_slash)) {
-			*last = comp;
-			if (trailing_slash) {
-				*trailing_slash = has_slash;
-			}
-			return cur;
-		}
-
-		if (comp.len == 1 && comp.name[0] == '.') {
-			continue;
-		}
-
-		if (comp.len == 2 && comp.name[0] == '.' && comp.name[1] == '.') {
-			if (cur == root_mount->mnt_root || cur == cur->parent) {
-				continue;
-			}
-			struct dentry *parent = dentry_get(cur->parent);
-			dentry_put(cur);
-			cur = parent;
-			continue;
-		}
-
-		struct path next_path;
-		int err = vfs_lookup_path(cur, &comp, &next_path);
-		if (err != SUCCESS) {
-			dentry_put(cur);
-			return ERR_PTR(err);
-		}
-
-		struct dentry *child = next_path.dentry;
-		dentry_put(cur);
-		cur = child;
-
-		if (next_path.mount) {
-			struct dentry *mounted_root = next_path.mount->mnt_root;
-			dentry_get(mounted_root);
-			dentry_put(cur);
-			cur = mounted_root;
-		}
-	}
-
-	dentry_put(cur);
-	return ERR_PTR(-ENOENT);
+struct dentry *vfs_walk_parent(const char *path, struct qstr *last, int *trailing_slash) {
+	struct path p;
+	int err = path_walk(path, WALK_PARENT, &p, last, trailing_slash);
+	return err ? ERR_PTR(err) : p.dentry;
 }
 
 struct dentry* vfs_walk(const char *path){
@@ -308,32 +258,33 @@ SYSCALL_DEFINE1(chdir, __user const char*, path){
 SYSCALL_DEFINE2(getcwd, __user char*, buff, size_t, len) {
 	if (len == 0) return -EINVAL;
 
-	struct dentry *cur = current->cwd.dentry;
+	struct mount  *mnt  = current->cwd.mount;
+	struct dentry *cur  = dentry_get(current->cwd.dentry);
 	struct dentry *root = root_mount->mnt_root;
 
-	if (cur == root) {
-		if (len < 2) return -ERANGE;
-		if (copy_to_user(buff, "/", 2)) return -EFAULT;
-		return 2;
+	size_t pos = len - 1;
+	if (copy_to_user(buff + pos, "\0", 1)) {
+		dentry_put(cur);
+		return -EFAULT;
 	}
 
-	size_t pos = len;
+	while (cur != root) {
+		if (cur == mnt->mnt_root) {
+			struct dentry *mp = dentry_get(mnt->mnt_mountpoint);
+			dentry_put(cur);
+			cur = mp;
+			mnt = mnt->parent;
+			continue;
+		}
 
-	pos--;
-	if (copy_to_user(buff + pos, "\0", 1)) return -EFAULT;
-
-	dentry_get(cur);
-	while (cur && cur != root) {
-		struct qstr comp = cur->name;
-		size_t namelen = comp.len;
-
+		const size_t namelen = cur->name.len;
 		if (pos < namelen + 1) {
 			dentry_put(cur);
 			return -ERANGE;
 		}
 
 		pos -= namelen;
-		if (copy_to_user(buff + pos, comp.name, namelen)) {
+		if (copy_to_user(buff + pos, cur->name.name, namelen)) {
 			dentry_put(cur);
 			return -EFAULT;
 		}
@@ -344,17 +295,19 @@ SYSCALL_DEFINE2(getcwd, __user char*, buff, size_t, len) {
 			return -EFAULT;
 		}
 
-		struct dentry *parent = cur->parent;
-		if (parent) dentry_get(parent);
+		struct dentry *parent = dentry_get(cur->parent);
 		dentry_put(cur);
 		cur = parent;
 	}
+	dentry_put(cur);
 
-	if (cur) {
-		dentry_put(cur);
+	if (pos == len - 1) {
+		if (len < 2) return -ERANGE;
+		pos--;
+		if (copy_to_user(buff + pos, "/", 1)) return -EFAULT;
 	}
 
-	size_t path_len = len - pos;
+	const size_t path_len = len - pos;
 
 	if (pos > 0) {
 		char c;
