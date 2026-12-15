@@ -273,6 +273,24 @@ int brk(void *addr);
  */
 void *sbrk(intptr_t increment);
 
+/**
+ * @brief Create a symbolic link.
+ * 
+ * @param oldpath The path to the file to link to.
+ * @param newpath The path to the link to create.
+ * @return 0 on success, -1 on error.
+ */
+int symlink(const char *oldpath, const char *newpath);
+
+/**
+ * @brief Read the contents of a symbolic link.
+ * 
+ * @param path The path to the symbolic link.
+ * @param buf Buffer to store the contents of the symbolic link.
+ * @param size Size of the buffer.
+ * @return The number of characters read, or -1 on error.
+ */
+ssize_t readlink(const char *restrict path, char *restrict buf, size_t bufsiz);
 
 /* man 0p unistd.h
 unsigned     alarm(unsigned);
@@ -312,7 +330,6 @@ long         pathconf(const char *, int);
 int          pause(void);
 ssize_t      pread(int, void *, size_t, off_t);
 ssize_t      pwrite(int, const void *, size_t, off_t);
-ssize_t      readlink(const char *restrict, char *restrict, size_t);
 ssize_t      readlinkat(int, const char *restrict, char *restrict, size_t);
 int          setegid(gid_t);
 int          seteuid(uid_t);
@@ -321,7 +338,6 @@ int          setregid(gid_t, gid_t);
 int          setreuid(uid_t, uid_t);
 int          setuid(uid_t);
 void         swab(const void *restrict, void *restrict, ssize_t);
-int          symlink(const char *, const char *);
 int          symlinkat(const char *, int, const char *);
 void         sync(void);
 long         sysconf(int);

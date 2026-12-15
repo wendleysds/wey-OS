@@ -16,6 +16,14 @@
 int stat(const char *restrict pathname, struct stat *restrict statbuf);
 
 /**
+ * @brief Get file or a link attributes
+ * @param pathname Path to the file
+ * @param statbuf Pointer to the stat structure
+ * @return 0 on success, -1 on error
+ */
+int lstat(const char *restrict pathname, struct stat *restrict statbuf);
+
+/**
  * @brief Make directory
  * @param pathname Path to the directory
  * @param mode Mode of the directory
