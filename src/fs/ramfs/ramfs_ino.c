@@ -66,7 +66,7 @@ struct inode* ramfs_lookup(struct inode *dir, struct dentry *dentry){
 	return ino;
 }
 
-static int ramfs_create_common(struct inode *dir, struct dentry *dentry, umode_t mode, uint8_t isDir, dev_t dev){
+static int ramfs_create_common(struct inode *dir, struct dentry *dentry, umode_t mode, uint8_t isDir, dev_t dev, char *link){
 	struct ramfs_inode *rdir = dir->private_data;
 
 	struct inode *inode = inode_new(dir->i_sb);
@@ -97,6 +97,11 @@ static int ramfs_create_common(struct inode *dir, struct dentry *dentry, umode_t
 		ramfs_dirent_free(de);
 		inode_put(inode);
 		return -EEXIST;
+	}
+
+	if (link) {
+		((struct ramfs_inode *)inode->private_data)->link = link;
+		inode->size = strlen(link);
 	}
 
 	list_add(&de->sibling, &rdir->children);
@@ -140,16 +145,16 @@ static int ramfs_remove_common(struct inode *dir, struct dentry *dentry, uint8_t
 }
 
 static int ramfs_mknod(struct inode *dir, struct dentry *dentry, umode_t mode, dev_t dev){
-	return ramfs_create_common(dir, dentry, mode, S_ISDIR(mode), dev);
+	return ramfs_create_common(dir, dentry, mode, S_ISDIR(mode), dev, NULL);
 }
 
 static int ramfs_create(struct inode *dir, struct dentry *dentry, umode_t mode){
 	if(S_ISDIR(mode)) return -EINVAL;
-	return ramfs_create_common(dir, dentry, mode | S_IFREG, 0, 0);
+	return ramfs_create_common(dir, dentry, mode | S_IFREG, 0, 0, NULL);
 }
 
 static int ramfs_mkdir(struct inode *dir, struct dentry *dentry, umode_t mode){
-	return ramfs_create_common(dir, dentry, S_IFDIR | mode, 1, 0);
+	return ramfs_create_common(dir, dentry, S_IFDIR | mode, 1, 0, NULL);
 }
 
 static int ramfs_unlink(struct inode *dir, struct dentry *dentry){
@@ -288,12 +293,40 @@ static int ramfs_link(struct dentry *old, struct inode *dir, struct dentry *new)
 	return SUCCESS;
 }
 
+static int ramfs_symlink(struct inode *dir, struct dentry *dentry, const char *target)
+{
+	size_t len = strlen(target);
+	if (len == 0)          return -ENOENT;
+	if (len >= PATH_MAX)   return -ENAMETOOLONG;
+
+	char *copy = kmalloc(len + 1);
+	if (!copy) return -ENOMEM;
+	memcpy(copy, target, len + 1);
+
+	int err = ramfs_create_common(dir, dentry, S_IFLNK | 0777, 0, 0, copy);
+	if (err) kfree(copy);
+	return err;
+}
+
+static ssize_t ramfs_readlink(struct inode *ino, char *buf, size_t size)
+{
+	struct ramfs_inode *r = ino->private_data;
+	if (!r->link) return -EINVAL;
+
+	size_t n = strlen(r->link);
+	if (n > size) n = size;
+	memcpy(buf, r->link, n);
+	return n;	
+}
+
 const struct inode_operations ramfs_iops = {
 	.lookup = ramfs_lookup,
 	.create = ramfs_create,
 	.rename = ramfs_rename,
 	.unlink = ramfs_unlink,
 	.link = ramfs_link,
+	.symlink = ramfs_symlink,
+	.readlink = ramfs_readlink,
 	.mkdir = ramfs_mkdir,
 	.rmdir = ramfs_rmdir,
 	.setattr = ramfs_setattr,

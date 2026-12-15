@@ -9,7 +9,10 @@
 
 #include <uapi/sys/stat.h>
 
-#define WALK_PARENT BIT(0)
+#define WALK_PARENT   BIT(0)
+#define LOOKUP_FOLLOW BIT(1)
+
+#define MAX_SYMLINKS 8
 
 extern struct mount *root_mount;
 
@@ -48,6 +51,41 @@ int path_iterate(const char** cursor, struct qstr *comp, int *has_trailing_slash
 	return 1;
 }
 
+static int symlink_splice(struct inode *ino, char *buf, const char *rest, int *links){
+	if (++*links > MAX_SYMLINKS)
+		return -ELOOP;
+
+	if (!ino->i_op || !ino->i_op->readlink)
+		return -EINVAL;
+
+	char target[PATH_MAX];
+	ssize_t tl = ino->i_op->readlink(ino, target, sizeof(target) - 1);
+
+	if (tl < 0)
+		return tl;
+
+	if (tl == 0)
+		return -ENOENT;
+
+	target[tl] = '\0';
+
+	size_t rl = strlen(rest);
+	size_t sep = (rl && rest[0] != '/' && target[tl - 1] != '/') ? 1 : 0;
+	if ((size_t)tl + sep + rl >= PATH_MAX)
+		return -ENAMETOOLONG;
+
+	if (rl)
+		memmove(buf + tl + sep, rest, rl + 1);
+	else
+		buf[tl] = '\0';
+
+	memcpy(buf, target, tl);
+	if (sep)
+		buf[tl] = '/';
+
+	return 0;
+}
+
 int vfs_lookup_path(struct dentry *parent, struct qstr *name, struct path *res){
 	if (!parent->inode->i_op || !parent->inode->i_op->lookup)
 		return -ENOSYS;
@@ -81,8 +119,7 @@ int vfs_lookup_path(struct dentry *parent, struct qstr *name, struct path *res){
 	return SUCCESS;
 }
 
-static int path_walk(const char *path, unsigned int flags, struct path *res, struct qstr *last, int *trailing_slash)
-{
+static int path_walk(const char *path, unsigned int flags, struct path *res, struct qstr *last, char *lastbuf, int *trailing_slash){
 	if (!root_mount) return -EINVAL;
 	if (!path || ((flags & WALK_PARENT) && !*path)) return -ENOENT;
 
@@ -98,9 +135,11 @@ static int path_walk(const char *path, unsigned int flags, struct path *res, str
 	}
 	dentry_get(cur);
 
+	char buf[PATH_MAX];
 	const char *cursor = path;
 	struct qstr comp;
 	int has_slash = 0;
+	int links = 0;
 
 	while (path_iterate(&cursor, &comp, &has_slash)) {
 		if (flags & WALK_PARENT) {
@@ -109,7 +148,16 @@ static int path_walk(const char *path, unsigned int flags, struct path *res, str
 			int nxt_slash = 0;
 
 			if (!path_iterate(&tmp, &nxt, &nxt_slash)) {
-				*last = comp;
+				if (comp.len >= PATH_MAX) {
+					dentry_put(cur);
+					return -ENAMETOOLONG;
+				}
+
+				memcpy(lastbuf, comp.name, comp.len);
+				lastbuf[comp.len] = '\0';
+				last->name = lastbuf;
+				last->len  = comp.len;
+
 				if (trailing_slash) *trailing_slash = has_slash;
 				res->mount = mnt;
 				res->dentry = cur;
@@ -145,6 +193,26 @@ static int path_walk(const char *path, unsigned int flags, struct path *res, str
 			return err;
 		}
 
+		struct inode *ino = next.dentry->inode;
+
+		if (S_ISLNK(ino->mode) && (*cursor != '\0' || (flags & LOOKUP_FOLLOW))) {
+			err = symlink_splice(ino, buf, cursor, &links);
+			dentry_put(next.dentry);
+			if (err) {
+				dentry_put(cur);
+				return err;
+			}
+
+			if (buf[0] == '/') {
+				dentry_put(cur);
+				mnt = root_mount;
+				cur = dentry_get(root_mount->mnt_root);
+			}
+
+			cursor = buf;
+			continue;
+		}
+
 		dentry_put(cur);
 		cur = next.dentry;
 
@@ -171,13 +239,17 @@ static int path_walk(const char *path, unsigned int flags, struct path *res, str
 	return SUCCESS;
 }
 
-int vfs_walk_path(const char *path, struct path *res) {
-	return path_walk(path, 0, res, NULL, NULL);
+int vfs_walk_path_no_follow(const char *path, struct path *res) {
+	return path_walk(path, 0, res, NULL, NULL, NULL);
 }
 
-struct dentry *vfs_walk_parent(const char *path, struct qstr *last, int *trailing_slash) {
+int vfs_walk_path(const char *path, struct path *res) {
+	return path_walk(path, LOOKUP_FOLLOW, res, NULL, NULL, NULL);
+}
+
+struct dentry *vfs_walk_parent(const char *path, struct qstr *last, char *lastbuf, int *trailing_slash) {
 	struct path p;
-	int err = path_walk(path, WALK_PARENT, &p, last, trailing_slash);
+	int err = path_walk(path, WALK_PARENT, &p, last, lastbuf, trailing_slash);
 	return err ? ERR_PTR(err) : p.dentry;
 }
 
@@ -185,9 +257,19 @@ struct dentry* vfs_walk(const char *path){
 	if(!root_mount) return ERR_PTR(-EINVAL);
 
 	struct path p;
-
 	int res = vfs_walk_path(path, &p);
+	if(IS_ERR_VALUE(res)){
+		return ERR_PTR(res);
+	}
 
+	return p.dentry;
+}
+
+struct dentry* vfs_walk_no_follow(const char *path){
+	if(!root_mount) return ERR_PTR(-EINVAL);
+
+	struct path p;
+	int res = vfs_walk_path_no_follow(path, &p);
 	if(IS_ERR_VALUE(res)){
 		return ERR_PTR(res);
 	}

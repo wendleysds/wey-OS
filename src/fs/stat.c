@@ -27,14 +27,17 @@ int vfs_simple_getattr(struct inode *ino, struct stat *statbuf){
     return 0;
 }
 
-int vfs_getattr(const char *restrict path, struct stat *restrict statbuf){
+int vfs_getattr(const char *restrict path, struct stat *restrict statbuf, int dereflink){
     if(!path || !statbuf){
         return -EINVAL;
     }
 
     memset(statbuf, 0, sizeof(struct stat));
 
-    struct dentry *d = vfs_walk(path);
+    struct dentry *d = dereflink
+        ? vfs_walk_no_follow(path)
+        : vfs_walk(path);
+
     if(IS_ERR(d)){
         return PTR_ERR(d);
     }
@@ -56,18 +59,26 @@ out:
     return res;
 }
 
-SYSCALL_DEFINE2(stat, __user const char *restrict, pathname, __user struct stat *restrict, statbuf){
+static int do_stat(__user const char *restrict pathname, __user struct stat *restrict statbuf, int deref){
     struct stat kstat;
     char kpath[PATH_MAX];
 
 	int ret = path_copy_from_user(kpath, pathname, PATH_MAX);
 	if(ret < 0) return ret;
 
-    ret = vfs_getattr(kpath, &kstat);
+    ret = vfs_getattr(kpath, &kstat, deref);
     if(ret) {
         return ret;
     }
 
     ret = copy_to_user(statbuf, &kstat, sizeof(*statbuf));
     return ret ? -EFAULT : 0;
+}
+
+SYSCALL_DEFINE2(stat, __user const char *restrict, pathname, __user struct stat *restrict, statbuf){
+    return do_stat(pathname, statbuf, 0);
+}
+
+SYSCALL_DEFINE2(lstat, __user const char *restrict, pathname, __user struct stat *restrict, statbuf){
+    return do_stat(pathname, statbuf, 1);
 }

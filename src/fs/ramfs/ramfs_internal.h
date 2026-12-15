@@ -19,6 +19,7 @@ struct ramfs_dirent {
 
 struct ramfs_inode {
 	struct inode *ino;
+	char *link;
 	spinlock_t spinlock;
 	struct list_head children;
 };

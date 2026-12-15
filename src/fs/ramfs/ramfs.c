@@ -49,6 +49,7 @@ static void ramfs_destroy_inode(struct inode *inode) {
 		kfree(de);
 	}
 
+	kfree(rino->link);
 	kfree(rino);
 	kfree(inode);
 }

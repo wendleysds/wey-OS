@@ -25,12 +25,12 @@ struct file* vfs_open(const char *restrict path, int flags, umode_t mode) {
 	struct inode *ino = NULL;
 	struct inode *parent_ino = NULL;
 
-	struct qstr last;
-	int trailing_slash = 0;
+	struct qstr last; int trailing_slash = 0, res;
+	char lastbuf[PATH_MAX];
 
 	mode = (mode & ~S_IFMT) | S_IFREG;
 	if (flags & O_CREAT) {
-		parent_dentry = vfs_walk_parent(path, &last, &trailing_slash);
+		parent_dentry = vfs_walk_parent(path, &last, lastbuf, &trailing_slash);
 		if (IS_ERR(parent_dentry)) {
 
 			// Edge case: opening "/" as a directory
@@ -69,19 +69,26 @@ struct file* vfs_open(const char *restrict path, int flags, umode_t mode) {
 
 			if (ino == NULL) {
 				if (!parent->i_op->create) {
+					inode_put(parent_ino);
 					inode_put(parent);
 					dentry_put(parent_dentry);
 					return ERR_PTR(-ENOSYS);
 				}
 				
-				int res = parent->i_op->create(parent, &dentry, mode);
+				res = parent->i_op->create(parent, &dentry, mode);
 				inode_put(parent);
 				dentry_put(parent_dentry);
 				
-				if (res < 0) return ERR_PTR(res);
+				if (res < 0) {
+					inode_put(parent_ino);
+					return ERR_PTR(res);
+				}
 
 				struct dentry *ino_dentry = vfs_walk(path); 
-				if (IS_ERR(ino_dentry)) return ERR_CAST(ino_dentry);
+				if (IS_ERR(ino_dentry)) {
+					inode_put(parent_ino);
+					return ERR_CAST(ino_dentry);
+				}
 
 				ino = ino_dentry->inode;
 				inode_get(ino);
@@ -90,13 +97,36 @@ struct file* vfs_open(const char *restrict path, int flags, umode_t mode) {
 				inode_put(parent);
 				dentry_put(parent_dentry);
 				if (flags & O_EXCL) {
+					inode_put(parent_ino);
 					inode_put(ino);
 					return ERR_PTR(-EEXIST);
+				}
+				if (S_ISLNK(ino->mode)) {
+					inode_put(parent_ino);
+					parent_ino = NULL;
+					inode_put(ino);
+
+					if (flags & O_NOFOLLOW)
+						return ERR_PTR(-ELOOP);
+
+					struct dentry *target_dentry = vfs_walk(path);
+					if (IS_ERR(target_dentry))
+						return ERR_CAST(target_dentry);
+
+					ino = target_dentry->inode;
+					parent_ino = target_dentry->parent
+						? inode_get(target_dentry->parent->inode)
+						: NULL;
+					inode_get(ino);
+					dentry_put(target_dentry);
 				}
 			}
 		}
 	} else {
-		struct dentry *ino_dentry = vfs_walk(path);
+		struct dentry *ino_dentry = (flags & O_NOFOLLOW)
+			? vfs_walk_no_follow(path)
+			: vfs_walk(path);
+
 		if (IS_ERR(ino_dentry)) return ERR_CAST(ino_dentry);
 
 		ino = ino_dentry->inode;
@@ -110,6 +140,11 @@ struct file* vfs_open(const char *restrict path, int flags, umode_t mode) {
 
 	ino_t ino_parent_ino = parent_ino ? parent_ino->ino : ino->ino;
 	if(parent_ino) inode_put(parent_ino);
+
+	if (S_ISLNK(ino->mode)) {
+		inode_put(ino);
+		return ERR_PTR(-ELOOP);
+	}
 
 	if ((flags & O_DIRECTORY) && !S_ISDIR(ino->mode)) {
 		inode_put(ino);
@@ -142,10 +177,10 @@ struct file* vfs_open(const char *restrict path, int flags, umode_t mode) {
 			.size = 0,
 		};
 
-		int ret = ino->i_op->setattr(ino, &attr);
-		if (ret < 0) {
+		res = ino->i_op->setattr(ino, &attr);
+		if (res < 0) {
 			inode_put(ino);
-			return ERR_PTR(ret);
+			return ERR_PTR(res);
 		}
 	}
 

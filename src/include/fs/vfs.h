@@ -116,6 +116,8 @@ struct inode_operations {
 	int (*rename)(struct inode *old_dir, struct dentry *old_dentry, struct inode *new_dir, struct dentry *new_dentry);
 	int (*unlink)(struct inode *dir, struct dentry *dentry);
 	int (*link)(struct dentry *old_dentry, struct inode *dir, struct dentry *new_dentry);
+	int (*symlink)(struct inode *dir, struct dentry *dentry, const char *target);
+	ssize_t (*readlink)(struct inode *ino, char *buf, size_t size);
 	int (*mkdir)(struct inode *dir, struct dentry *dentry, umode_t mode);
 	int (*rmdir)(struct inode *dir, struct dentry *dentry);
 	int (*getattr)(struct inode *ino, struct stat* restrict statbuf);
@@ -179,11 +181,13 @@ int vfs_mount(const char* source, const char *mountpoint, const char *filesystem
 int vfs_umount(const char *mountpoint);
 
 int vfs_lookup_path(struct dentry *parent, struct qstr *name, struct path *res);
+int vfs_walk_path_no_follow(const char *path, struct path *res);
 int vfs_walk_path(const char *path, struct path *res);
 
 struct dentry* vfs_lookup(struct dentry *parent, struct qstr *name);
-struct dentry* vfs_walk_parent(const char *path, struct qstr *last, int *trailing_slash);
+struct dentry* vfs_walk_parent(const char *path, struct qstr *last, char *lastbuf, int *trailing_slash);
 struct dentry* vfs_walk(const char *path);
+struct dentry* vfs_walk_no_follow(const char *path);
 
 struct file* vfs_open(const char *restrict path, int flags, umode_t mode);
 
@@ -191,6 +195,8 @@ int vfs_mknod(const char *restrict path, umode_t mode, dev_t dev);
 int vfs_rename(const char *restrict oldpath, const char *restrict newpath);
 int vfs_link(const char *restrict oldpath, const char *restrict newpath);
 int vfs_unlink(const char *restrict path);
+int vfs_symlink(const char *target, const char *linkpath);
+ssize_t vfs_readlink(const char *path, char *buf, size_t size);
 int vfs_mkdir(const char *restrict path, umode_t mode);
 int vfs_rmdir(const char *restrict path);
 
@@ -203,7 +209,7 @@ int vfs_ftruncate(struct file *file, off_t length);
 int vfs_close(struct file *file);
 int vfs_ioctl(struct file *file, unsigned int cmd, unsigned long arg);
 
-int vfs_getattr(const char *restrict path, struct stat *restrict statbuf);
+int vfs_getattr(const char *restrict path, struct stat *restrict statbuf, int dereflink);
 
 void vfs_register_filesystem(struct file_system_type* fs);
 void vfs_unregister_filesystem(struct file_system_type* fs);

@@ -22,11 +22,11 @@ static inline bool is_dot(const struct qstr *n) {
 }
 
 int vfs_mknod(const char *restrict path, umode_t mode, dev_t dev){
-	int res;
-	struct qstr name;
-	int trailing_slash = 0;
-	struct dentry *parent_dentry = vfs_walk_parent(path, &name, &trailing_slash);
-	if(IS_ERR_OR_NULL(parent_dentry)){
+	struct qstr name; int trailing_slash = 0, res;
+	char lastbuf[PATH_MAX];
+
+	struct dentry *parent_dentry = vfs_walk_parent(path, &name, lastbuf, &trailing_slash);
+	if(IS_ERR(parent_dentry)){
 		return PTR_ERR(parent_dentry);
 	}
 
@@ -52,7 +52,7 @@ put_parent:
 }
 
 int vfs_link(const char *restrict oldpath, const char *restrict newpath){
-	struct dentry *old_d = vfs_walk(oldpath);
+	struct dentry *old_d = vfs_walk_no_follow(oldpath);
 	if (IS_ERR(old_d)) return PTR_ERR(old_d);
 
 	int res;
@@ -62,7 +62,9 @@ int vfs_link(const char *restrict oldpath, const char *restrict newpath){
 	}
 
 	struct qstr name; int slash = 0;
-	struct dentry *new_parent = vfs_walk_parent(newpath, &name, &slash);
+	char lastbuf[PATH_MAX];
+
+	struct dentry *new_parent = vfs_walk_parent(newpath, &name, lastbuf, &slash);
 	if (IS_ERR(new_parent)) {
 		res = PTR_ERR(new_parent);
 		goto out_old;
@@ -92,7 +94,9 @@ out_old:
 
 int vfs_unlink(const char *restrict path){
 	struct qstr name; int trailing_slash = 0, res;
-	struct dentry *parent_dentry = vfs_walk_parent(path, &name, &trailing_slash);
+	char lastbuf[PATH_MAX];
+
+	struct dentry *parent_dentry = vfs_walk_parent(path, &name, lastbuf, &trailing_slash);
 	if (IS_ERR(parent_dentry)) return PTR_ERR(parent_dentry);
 
 	struct inode *parent = parent_dentry->inode;
@@ -135,10 +139,11 @@ put_parent:
 }
 
 int vfs_mkdir(const char *restrict path, umode_t mode){
-	int res;
-	struct qstr name;
-	struct dentry *parent_dentry = vfs_walk_parent(path, &name, NULL);
-	if(IS_ERR_OR_NULL(parent_dentry)){
+	struct qstr name; int res;
+	char lastbuf[PATH_MAX];
+
+	struct dentry *parent_dentry = vfs_walk_parent(path, &name, lastbuf, NULL);
+	if(IS_ERR(parent_dentry)){
 		return PTR_ERR(parent_dentry);
 	}
 
@@ -182,15 +187,14 @@ put_parent:
 }
 
 int vfs_rmdir(const char *restrict path){
-	int res;
-	struct qstr name;
-	int trailing_slash = 0;
-	struct dentry *parent_dentry = vfs_walk_parent(path, &name, &trailing_slash);
-	if(IS_ERR_OR_NULL(parent_dentry)){
-		return PTR_ERR(parent_dentry);
-	}
+	struct qstr name; int trailing_slash = 0, res;
+	char lastbuf[PATH_MAX];
 
-	struct inode* parent = parent_dentry->inode;
+	struct dentry *parent_dentry = vfs_walk_parent(path, &name, lastbuf, &trailing_slash);
+	if (IS_ERR(parent_dentry))
+		return PTR_ERR(parent_dentry);
+
+	struct inode *parent = parent_dentry->inode;
 	inode_get(parent);
 
 	if (name.len == 1 && name.name[0] == '.') {
@@ -208,31 +212,23 @@ int vfs_rmdir(const char *restrict path){
 		goto put_parent;
 	}
 
-	struct dentry dentry = {
-		.parent = parent_dentry,
-		.name = name,
-	};
-
-	struct inode *child = parent->i_op->lookup(parent, &dentry);
-	if (!child) {
-		res = -ENOENT;
+	struct path target;
+	res = vfs_lookup_path(parent_dentry, &name, &target);
+	if (res)
 		goto put_parent;
-	}
 
-	if (IS_ERR(child)) {
-		res = PTR_ERR(child);
-		goto put_parent;
-	}
-
-	if (!S_ISDIR(child->mode)) {
+	if (target.mount) {
+		res = -EBUSY;
+	} else if (!S_ISDIR(target.dentry->inode->mode)) {
 		res = -ENOTDIR;
-		goto put_child;
+	} else {
+		res = parent->i_op->rmdir(parent, target.dentry);
+		if (!res)
+			d_drop(target.dentry);
 	}
 
-	res = parent->i_op->rmdir(parent, &dentry);
+	dentry_put(target.dentry);
 
-put_child:
-	inode_put(child);
 put_parent:
 	inode_put(parent);
 	dentry_put(parent_dentry);
@@ -246,15 +242,17 @@ int vfs_rename(const char *oldpath, const char *newpath) {
 	int old_slash = 0, new_slash = 0, res = 0;
 	struct dentry *old_d = NULL, *new_d = NULL;
 
+	char oldbuf[PATH_MAX], newbuf[PATH_MAX];
+
 	spin_lock(&rename_lock);
 
-	struct dentry *old_parent = vfs_walk_parent(oldpath, &old_name, &old_slash);
+	struct dentry *old_parent = vfs_walk_parent(oldpath, &old_name, oldbuf, &old_slash);
 	if (IS_ERR(old_parent)) {
 		res = PTR_ERR(old_parent);
 		goto out_unlock; 
 	}
 
-	struct dentry *new_parent = vfs_walk_parent(newpath, &new_name, &new_slash);
+	struct dentry *new_parent = vfs_walk_parent(newpath, &new_name, newbuf, &new_slash);
 	if (IS_ERR(new_parent)) {
 		res = PTR_ERR(new_parent);
 		goto out_old_parent;
@@ -350,6 +348,45 @@ out_unlock:
 	return res;
 }
 
+int vfs_symlink(const char *target, const char *linkpath) {
+	char lastbuf[PATH_MAX];
+	struct qstr name; int slash = 0, res;
+
+	struct dentry *pd = vfs_walk_parent(linkpath, &name, lastbuf, &slash);
+	if (IS_ERR(pd)) return PTR_ERR(pd);
+
+	struct inode *dir = pd->inode;
+	inode_get(dir);
+
+	if (slash || is_dot(&name))                         { res = -ENOENT; goto out; }
+	if (!dir->i_op || !dir->i_op->symlink || !dir->i_op->lookup) { res = -EPERM; goto out; }
+
+	struct dentry d = { .parent = pd, .name = name };
+	struct inode *ex = dir->i_op->lookup(dir, &d);
+	if (ex) {
+		if (!IS_ERR(ex)) inode_put(ex);
+		res = IS_ERR(ex) ? PTR_ERR(ex) : -EEXIST;
+		goto out;
+	}
+	res = dir->i_op->symlink(dir, &d, target);
+out:
+	inode_put(dir);
+	dentry_put(pd);
+	return res;
+}
+
+ssize_t vfs_readlink(const char *path, char *buf, size_t size) {
+	struct dentry *d = vfs_walk_no_follow(path);
+	if (IS_ERR(d)) return PTR_ERR(d);
+
+	struct inode *ino = d->inode;
+	ssize_t res = S_ISLNK(ino->mode) && ino->i_op && ino->i_op->readlink
+		? ino->i_op->readlink(ino, buf, size)
+		: -EINVAL;
+	dentry_put(d);
+	return res;
+}
+
 SYSCALL_DEFINE1(unlink, __user const char*, path){
 	char kpath[PATH_MAX];
 
@@ -370,6 +407,33 @@ SYSCALL_DEFINE2(link, __user const char*, oldpath, __user const char*, newpath){
 
 	return vfs_link(kold, knew);
 }
+
+SYSCALL_DEFINE2(symlink, __user const char *, target, __user const char *, linkpath){
+	char kt[PATH_MAX], kl[PATH_MAX];
+
+	int r = path_copy_from_user(kt, target, PATH_MAX);
+	if (r < 0) return r;
+
+	r = path_copy_from_user(kl, linkpath, PATH_MAX);
+	if (r < 0) return r;
+
+	return vfs_symlink(kt, kl);
+}
+
+SYSCALL_DEFINE3(readlink, __user const char *, path, __user char *, buf, size_t, size){
+	char kp[PATH_MAX], kb[PATH_MAX];
+
+	int r = path_copy_from_user(kp, path, PATH_MAX); 
+	if (r < 0) return r;
+
+	if (size > sizeof(kb)) size = sizeof(kb);
+
+	ssize_t n = vfs_readlink(kp, kb, size);
+	if (n < 0) return n;
+
+	return copy_to_user(buf, kb, n) ? -EFAULT : n;
+}
+
 
 SYSCALL_DEFINE2(mkdir, __user const char*, path, umode_t, mode){
 	char kpath[PATH_MAX];
