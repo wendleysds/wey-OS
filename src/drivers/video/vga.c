@@ -5,22 +5,36 @@
 #include <def/errno.h>
 #include <lib/string.h>
 
+#include <mm/iomem.h>
 #include <asm/page.h>
 
 #define CURSOR_START 0x0
 #define CUSOR_END 0xD
 
 static unsigned long vga_vram_base;
-static unsigned long vga_vram_end;
-static int vga_vram_size;
 static unsigned long vga_num_columns, vga_num_lines;
-static int vga_scan_lines, vga_font_height = 16;
+static unsigned int vga_origin;
+static int vga_vram_size;
+static int vga_scan_lines;
+static int vga_font_height = 16;
 
 static uint16_t vga_reg_port, vga_reg_val;
 static uint8_t vga_video_type;
 static uint8_t vga_cursor_enabled = 1;
 
-int __init vga_setup(struct video_info* video_info){
+static void vga_set_origin(unsigned int origin){
+	vga_origin = origin;
+	outb(vga_reg_port, VGA_CRTC_START_HI);
+	outb(vga_reg_val, (origin >> 8) & 0xFF);
+	outb(vga_reg_port, VGA_CRTC_START_LO);
+	outb(vga_reg_val, origin & 0xFF);
+}
+
+static inline volatile uint16_t *vga_cell(unsigned int cell){
+	return (volatile uint16_t *)vga_vram_base + cell;
+}
+
+static int __init vga_setup(struct video_info* video_info){
 	if (!video_info)
 		return -EINVAL;
 
@@ -64,12 +78,13 @@ int __init vga_setup(struct video_info* video_info){
 	}
 
 	vga_vram_base = __va(vga_vram_base);
-	vga_vram_end = vga_vram_base + vga_vram_size;
 
 	if (vga_video_type == VIDEO_TYPE_EGAC ||
 		vga_video_type == VIDEO_TYPE_VGAC ||
 		vga_video_type == VIDEO_TYPE_EGAM)
 		vga_scan_lines = vga_font_height * vga_num_lines;
+
+	vga_set_origin(0);
 
 	return SUCCESS;
 }
@@ -83,13 +98,11 @@ static void vga_init(struct vt_data *vt){
 
 static void vga_putc(struct vt_data *vt, uint16_t ca, unsigned int x, unsigned int y)
 {
-	unsigned long offset = (y * vga_num_columns + x) * 2;
-	unsigned long addr = vga_vram_base + offset;
-	
-	if (addr >= vga_vram_end)
+	const unsigned int cell = vga_origin + y * vga_num_columns + x;
+	if (cell >= (unsigned int)vga_vram_size / 2)
 		return;
-	
-	*(uint16_t *)addr = (uint16_t)ca;
+
+	*vga_cell(cell) = ca;
 }
 
 static void vga_cursor(struct vt_data *vt, uint8_t enabled){
@@ -97,7 +110,7 @@ static void vga_cursor(struct vt_data *vt, uint8_t enabled){
 		return;
 
 	if (enabled) {
-		unsigned long pos = vt->state.y * vga_num_columns + vt->state.x;
+		const unsigned long pos = vga_origin + vt->state.y * vga_num_columns + vt->state.x;
 		outb(vga_reg_port, VGA_CRTC_CURSOR_LO);
 		outb(vga_reg_val, (uint8_t)(pos & 0xFF));
 		outb(vga_reg_port, VGA_CRTC_CURSOR_HI);
@@ -120,7 +133,7 @@ static void vga_cursor(struct vt_data *vt, uint8_t enabled){
 }
 
 static void vga_exit_early(){
-	// do ioremap
+	vga_vram_base = (unsigned long)ioremap(0xB8000, vga_vram_size);
 }
 
 static uint8_t vga_build_attr(struct vt_data* vt, uint8_t color, enum vt_intensity intensity){
@@ -137,40 +150,65 @@ static uint8_t vga_build_attr(struct vt_data* vt, uint8_t color, enum vt_intensi
 	return attr;
 }
 
-static void vga_scroll(struct vt_data *vt, unsigned int top, unsigned int bottom, terminal_scroll_t scroll_dir, unsigned int lines){
-	volatile uint16_t *buf = (volatile uint16_t*)vga_vram_base;
-    unsigned int cols = vt->vt_cols;
-    unsigned int stride = cols;
+static void vga_scroll(struct vt_data *vt, unsigned int top, unsigned int bottom, terminal_scroll_t dir, unsigned int lines) {
+	const unsigned int cols   = vt->vt_cols;
+	const unsigned int rows   = vt->vt_rows;
+	const unsigned int screen = cols * rows;
+	const unsigned int total  = vga_vram_size / 2;
+	const uint16_t erase      = vt->vt_erase_char;
 
-    unsigned int region_rows = bottom - top;
-    unsigned int copy_rows = region_rows - lines;
+	if (top == 0 && bottom == rows) {
+		if (dir == TERMINAL_SCROLL_UP) {
+			if (vga_origin + lines * cols + screen > total) {
+				memmove(
+					(void *)vga_cell(0),
+					(void *)vga_cell(vga_origin),
+					screen * sizeof(uint16_t)
+				);
+				vga_origin = 0;
+			}
 
-    if (scroll_dir == TERMINAL_SCROLL_UP) {
-        memmove(
-            (void*)&buf[top * stride],
-            (void*)&buf[(top + lines) * stride],
-            copy_rows * stride * sizeof(uint16_t)
-        );
+			vga_set_origin(vga_origin + lines * cols);
 
-        for (unsigned int row = bottom - lines; row < bottom; row++) {
-            volatile uint16_t *line = &buf[row * stride];
-            for (unsigned int col = 0; col < cols; col++)
-                line[col] = vt->vt_erase_char;
-        }
+			for (unsigned int i = (rows - lines) * cols; i < screen; i++)
+				*vga_cell(vga_origin + i) = erase;
 
-    } else {
-        memmove(
-            (void*)&buf[(top + lines) * stride],
-            (void*)&buf[top * stride],
-            copy_rows * stride * sizeof(uint16_t)
-        );
+			return;
+		}
 
-        for (unsigned int row = top; row < top + lines; row++) {
-            volatile uint16_t *line = &buf[row * stride];
-            for (unsigned int col = 0; col < cols; col++)
-                line[col] = vt->vt_erase_char;
-        }
-    }
+		if (dir == TERMINAL_SCROLL_DOWN && vga_origin >= lines * cols) {
+			vga_set_origin(vga_origin - lines * cols);
+
+			for (unsigned int i = 0; i < lines * cols; i++)
+				*vga_cell(vga_origin + i) = erase;
+
+			return;
+		}
+	}
+
+	volatile uint16_t *buf = vga_cell(vga_origin);
+	unsigned int copy_rows = (bottom - top) - lines;
+
+	if (dir == TERMINAL_SCROLL_UP) {
+		memmove(
+			(void *)&buf[top * cols],
+			(void *)&buf[(top + lines) * cols],
+			copy_rows * cols * sizeof(uint16_t)
+		);
+
+		for (unsigned int i = (bottom - lines) * cols; i < bottom * cols; i++)
+			buf[i] = erase;
+	} else {
+		memmove(
+			(void *)&buf[(top + lines) * cols],
+			(void *)&buf[top * cols],
+			copy_rows * cols * sizeof(uint16_t)
+		);
+
+
+		for (unsigned int i = top * cols; i < (top + lines) * cols; i++)
+			buf[i] = erase;
+	}
 }
 
 const struct consw vgadrv_consw = {
