@@ -12,6 +12,9 @@
 #define W_OK 2
 #define R_OK 4
 
+extern char *optarg;
+extern int optind, opterr, optopt;
+
 /**
  * @brief Reads up to count bytes from the file descriptor fd.
  * 
@@ -292,6 +295,15 @@ int symlink(const char *oldpath, const char *newpath);
  */
 ssize_t readlink(const char *restrict path, char *restrict buf, size_t bufsiz);
 
+/**
+ * Parse the command line options
+ * @param argc Number of arguments
+ * @param argv Array of arguments
+ * @param optstring String of options to parse
+ * @return The option character, or -1 on error
+ */
+int getopt(int argc, char * const argv[], const char *optstring);
+
 /* man 0p unistd.h
 unsigned     alarm(unsigned);
 int          chown(const char *, uid_t, gid_t);
@@ -319,7 +331,6 @@ long         gethostid(void);
 int          gethostname(char *, size_t);
 char        *getlogin(void);
 int          getlogin_r(char *, size_t);
-int          getopt(int, char * const [], const char *);
 pid_t        getppid(void);
 uid_t        getuid(void);
 int          lchown(const char *, uid_t, gid_t);
