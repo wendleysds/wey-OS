@@ -173,7 +173,7 @@ export KBUILD_CFLAGS KBUILD_ASFLAGS KBUILD_LDFLAGS KINCLUDE
 
 # --------- Rules ---------------
 
-core-y := core/ memory/ block/ drivers/ fs/ usr/ init/
+core-y := core/ memory/ block/ drivers/ fs/ usr/ init/ sync/
 lib-y := lib/
 arch-y := arch/$(ARCH)/
 
