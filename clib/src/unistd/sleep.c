@@ -6,7 +6,7 @@ unsigned int sleep(unsigned int seconds) {
     duration.tv_sec = seconds;
     duration.tv_nsec = 0;
     
-    struct timespec rem;
+    struct timespec rem = {0};
     nanosleep(&duration, &rem);
 
     if (rem.tv_sec > 0 || rem.tv_nsec > 0) {

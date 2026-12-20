@@ -11,8 +11,8 @@
 static LIST_HEAD(_readyQueue);
 static LIST_HEAD(_terminateQueue);
 
+static DEFINE_SPINLOCK(scheduler_spinlock);
 static volatile uint8_t scheduling = 0;
-static spinlock_t scheduler_spinlock;
 volatile int need_resched = 0;
 
 static struct task idle_task;
@@ -28,7 +28,8 @@ static int idle_task_routine(void* args){
 static struct task* _next(){
 	struct task* next_task = 0x0;
 
-	spin_lock(&scheduler_spinlock);
+	unsigned long flags;
+	spin_lock_irqsave(&scheduler_spinlock, &flags);
 
 	if(likely(!list_empty(&_readyQueue))){
 		next_task = list_entry(_readyQueue.next, struct task, queue);
@@ -37,7 +38,7 @@ static struct task* _next(){
 		BUG_MSG(next_task->state >= TASK_ZOMBIE, "Impossible state: %d\n", next_task->state);
 	}
 
-	spin_unlock(&scheduler_spinlock);
+	spin_unlock_irqrestore(&scheduler_spinlock, &flags);
 
 	return next_task;
 }
@@ -82,13 +83,9 @@ static int __init create_idle_task(){
 }
 
 int __init scheduler_init(){
-	spinlock_init(&scheduler_spinlock);
-	INIT_LIST_HEAD(&_readyQueue);
-	INIT_LIST_HEAD(&_terminateQueue);
-	scheduling = 0;
-
-	if(clockevent_register_listener(scheduler_tick, 0x0) != SUCCESS){
-		return -ENOMEM;
+	int res = clockevent_register_listener(scheduler_tick, 0x0);
+	if(res < 0){
+		return res;
 	}
 
 	return create_idle_task();
@@ -102,13 +99,15 @@ void scheduler_add(struct task* task){
 	BUG_ON(!list_empty(&task->queue));
 	BUG_ON(task->state != TASK_READY);
 
-	spin_lock(&scheduler_spinlock);
+	unsigned long flags;
+	spin_lock_irqsave(&scheduler_spinlock, &flags);
 	list_add_tail(&task->queue, &_readyQueue);
-	spin_unlock(&scheduler_spinlock);
+	spin_unlock_irqrestore(&scheduler_spinlock, &flags);
 }
 
 void scheduler_remove(struct task* task){
-	spin_lock(&scheduler_spinlock);
+	unsigned long flags;
+	spin_lock_irqsave(&scheduler_spinlock, &flags);
 	list_remove(&task->queue);
-	spin_unlock(&scheduler_spinlock);
+	spin_unlock_irqrestore(&scheduler_spinlock, &flags);
 }

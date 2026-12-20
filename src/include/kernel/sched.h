@@ -104,6 +104,7 @@ void task_reparent_children(struct task* task, struct task* new_parent);
 asmlinkage void task_sleep_uninterruptible(struct task* task);
 asmlinkage void task_sleep_interruptible(struct task* task);
 asmlinkage void task_wakeup(struct task* task);
+void task_set_running(struct task* task);
 
 int task_default_wakeup(struct wait_queue_entry* entry);
 

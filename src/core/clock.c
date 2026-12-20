@@ -1,17 +1,9 @@
 #include <kernel/clock.h>
 #include <kernel/syscall.h>
 #include <kernel/uaccess.h>
-#include <kernel/init.h>
 #include <kernel/sched.h>
-#include <kernel/signal.h>
 #include <def/errno.h>
 #include <lib/div64.h>
-#include <lib/list.h>
-#include <mm/kheap.h>
-#include <sync/spinlock.h>
-#include <def/config.h>
-
-#include <sys/time.h>
 
 extern int arch_setup_clock(void);
 
@@ -31,13 +23,6 @@ static uint32_t clock_hz;
 
 static spinlock_t clockevent_lock;
 static spinlock_t clocksource_lock;
-
-struct sleep_timer {
-	struct task* task;
-	time_ns_t expires_ns;
-	struct list_head list;
-	volatile bool expired;
-};
 
 static LIST_HEAD(sleep_timers);
 static DEFINE_SPINLOCK(sleep_timers_lock);
@@ -192,19 +177,99 @@ int clockevent_register_listener(void (*handler)(void* data), void* data){
 	return SUCCESS;
 }
 
+void clockevent_unregister_listener(void (*handler)(void* data), void* data){
+	if(!handler)
+		return;
+
+	struct clockevent_listener *listener, *tmp;
+
+	spin_lock(&clockevent_lock);
+	list_for_each_entry_safe(listener, tmp, &clockevent_listeners, node){
+		if(listener->handler == handler && listener->data == data){
+			list_remove(&listener->node);
+			kfree(listener);
+			break;
+		}
+	}
+	spin_unlock(&clockevent_lock);
+}
+
 static void sleep_timers_check(void){
 	time_ns_t now = clock_get_monotonic_ns();
 	struct sleep_timer *st, *tmp;
 
 	spin_lock(&sleep_timers_lock);
 	list_for_each_entry_safe(st, tmp, &sleep_timers, list){
-		if(now >= st->expires_ns){
-			st->expired = true;
-			list_remove(&st->list);
+		if(now < st->expires_ns)
+			continue;
+
+		st->expired = true;
+		list_remove(&st->list);
+
+		if (st->task->state == TASK_INTERRUPTIBLE ||
+		    st->task->state == TASK_BLOCKED)
 			task_wakeup(st->task);
-		}
 	}
 	spin_unlock(&sleep_timers_lock);
+}
+
+time_ns_t clock_deadline_after(time_ns_t ns){
+	time_ns_t now = clock_get_monotonic_ns();
+	return (ns > UINT64_MAX - now) ? UINT64_MAX : now + ns;
+}
+
+time_ns_t clock_remaining_ns(time_ns_t deadline){
+	time_ns_t now = clock_get_monotonic_ns();
+	return deadline > now ? deadline - now : 0;
+}
+
+void sleep_timer_arm(struct sleep_timer *st, time_ns_t deadline){
+	unsigned long flags;
+
+	st->task = current;
+	st->expires_ns = deadline;
+	st->expired = false;
+	INIT_LIST_HEAD(&st->list);
+
+	if (clock_get_monotonic_ns() >= deadline) {
+		st->expired = true;
+		return;
+	}
+
+	spin_lock_irqsave(&sleep_timers_lock, &flags);
+	list_add_tail(&st->list, &sleep_timers);
+	spin_unlock_irqrestore(&sleep_timers_lock, &flags);
+}
+
+void sleep_timer_cancel(struct sleep_timer *st){
+	unsigned long flags;
+
+	spin_lock_irqsave(&sleep_timers_lock, &flags);
+	list_remove(&st->list);
+	spin_unlock_irqrestore(&sleep_timers_lock, &flags);
+}
+
+time_ns_t sleep_until(time_ns_t deadline, bool interruptible){
+	struct sleep_timer st;
+
+	sleep_timer_arm(&st, deadline);
+
+	for (;;) {
+		if (interruptible) task_sleep_interruptible(current);
+		else               task_sleep_uninterruptible(current);
+
+		if (st.expired)
+			break;
+		if (interruptible && has_signal_pending(current))
+			break;
+
+		schedule();
+	}
+
+	sleep_timer_cancel(&st);
+	task_set_running(current);
+
+	return clock_remaining_ns(deadline);
 }
 
 void clockevent_fire(void){
@@ -263,7 +328,7 @@ SYSCALL_DEFINE2(clock_getres, clockid_t, clockid, __user struct timespec *, res)
     if(!res)
         return 0;
 
-    uint32_t rem = do_div(nsec, NSEC_PER_SEC);  /* nsec vira segundos */
+    uint32_t rem = do_div(nsec, NSEC_PER_SEC);
     ktm.tv_sec  = (time_t)nsec;
     ktm.tv_nsec = (long)rem;
 
@@ -312,60 +377,20 @@ SYSCALL_DEFINE2(nanosleep, __user const struct timespec *, duration, __user stru
 	if(kreq.tv_sec == 0 && kreq.tv_nsec == 0)
 		return 0;
 
-	time_ns_t duration_ns = (time_ns_t)kreq.tv_sec * NSEC_PER_SEC + (time_ns_t)kreq.tv_nsec;
-	time_ns_t now = clock_get_monotonic_ns();
-	time_ns_t expires_ns = now + duration_ns;
-	if(expires_ns < now)
-		expires_ns = UINT64_MAX;
+	const time_ns_t duration_ns = (time_ns_t)kreq.tv_sec * NSEC_PER_SEC + (time_ns_t)kreq.tv_nsec;
+	time_ns_t left = sleep_until(clock_deadline_after(duration_ns), true);
 
-	struct sleep_timer st = {
-		.task = current,
-		.expires_ns = expires_ns,
-		.expired = false,
-	};
-	INIT_LIST_HEAD(&st.list);
+	if (!left)
+		return 0;
 
-	unsigned long flags;
-
-	spin_lock_irqsave(&sleep_timers_lock, &flags);
-	list_add_tail(&st.list, &sleep_timers);
-	spin_unlock_irqrestore(&sleep_timers_lock, &flags);
-
-	while(true){
-		spin_lock_irqsave(&sleep_timers_lock, &flags);
-		if(st.expired || has_signal_pending(current)){
-			spin_unlock_irqrestore(&sleep_timers_lock, &flags);
-			break;
-		}
-		task_sleep_interruptible(current);
-		spin_unlock_irqrestore(&sleep_timers_lock, &flags);
-		schedule();
+	if (rem) {
+		const uint32_t rem_nsec = do_div(left, NSEC_PER_SEC);
+		struct timespec krem = {
+			.tv_sec  = (time_t)left,
+			.tv_nsec = (long long)rem_nsec,
+		};
+		(void)copy_to_user(rem, &krem, sizeof(krem));
 	}
 
-	spin_lock_irqsave(&sleep_timers_lock, &flags);
-	bool expired = st.expired;
-	if(!expired)
-		list_remove(&st.list);
-	spin_unlock_irqrestore(&sleep_timers_lock, &flags);
-
-	if(!expired && has_signal_pending(current)){
-		if(rem){
-			time_ns_t cur_ns = clock_get_monotonic_ns();
-			time_ns_t remaining_ns = (cur_ns < expires_ns) ? (expires_ns - cur_ns) : 0;
-			uint32_t rem_nsec = do_div(remaining_ns, NSEC_PER_SEC);
-
-			struct timespec krem = {
-				.tv_sec = (time_t)remaining_ns,
-				.tv_nsec = (long)rem_nsec,
-			};
-
-			if(copy_to_user(rem, &krem, sizeof(krem)) != 0){
-				return -EINTR;
-			}
-		}
-
-		return -EINTR;
-	}
-
-	return 0;
+	return -EINTR;
 }

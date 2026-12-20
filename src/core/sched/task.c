@@ -102,6 +102,11 @@ asmlinkage void task_wakeup(struct task* task){
 	BUG_MSG(task->state >= TASK_ZOMBIE, "Impossible state: %d\n", task->state);
 }
 
+void task_set_running(struct task *t){
+	t->state = TASK_RUNNING;
+	scheduler_remove(t);
+}
+
 int task_default_wakeup(struct wait_queue_entry* entry){
 	struct task* task = entry->private;
 	if(task->state < TASK_INTERRUPTIBLE){
