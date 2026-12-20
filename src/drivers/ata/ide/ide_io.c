@@ -264,10 +264,11 @@ static int ide_pio_transfer(
 				if (res != SUCCESS) {
 					return res;
 				}
-				ide_read_words(ch, (uint16_t *)ptr, words_per_sec);
 				if (s + 1 < chunk && ch->irq_registered) {
 					ide_prepare_irq(ch);
 				}
+
+				ide_read_words(ch, (uint16_t *)ptr, words_per_sec);
 			} else {
 				res = ide_wait_drq(ch, IDE_TIMEOUT_MS);
 				if (res != SUCCESS) {
