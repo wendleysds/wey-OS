@@ -115,11 +115,11 @@ int add_disk(struct gendisk* disk){
 	INIT_LIST_HEAD(&disk->blkdevs);
 	INIT_LIST_HEAD(&disk->list);
 
-	struct blkdev *bdev = kmalloc(sizeof(struct blkdev));
+	struct blkdev *bdev = kzalloc(sizeof(struct blkdev));
 	if (!bdev)
 		return -ENOMEM;
 
-	struct request_queue *queue = kmalloc(sizeof(struct request_queue));
+	struct request_queue *queue = kzalloc(sizeof(struct request_queue));
 	if (!queue) {
 		kfree(bdev);
 		return -ENOMEM;
@@ -139,6 +139,7 @@ int add_disk(struct gendisk* disk){
 	disk->bdev = bdev;
 
 	struct device* dev = &bdev->dev;
+	device_initialize(dev);
 	dev->devt = MKDEV(disk->major, disk->first_minor);
 	dev->driver_data = bdev;
 	dev->name = disk->name;
