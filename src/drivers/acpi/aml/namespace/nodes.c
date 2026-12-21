@@ -1,0 +1,160 @@
+#include <lib/string.h>
+#include <mm/kheap.h>
+
+#include "../internal/types.h"
+#include "../internal/helpers.h"
+
+aml_node_t *aml_namespace_root_node = NULL;
+
+static void aml_clean_object_contents(aml_object_t *obj) {
+	if (!obj) return;
+
+	acpi_resource_t *cur, *next;
+	aml_object_t *pos, *n;
+
+	switch (obj->type) {
+		case AML_OBJ_TYPE_STRING:
+			if (obj->string) {
+				kfree((void*)obj->string);
+			}
+			break;
+
+		case AML_OBJ_TYPE_PACKAGE:
+			list_for_each_entry_safe(pos, n, &obj->package.list, node){
+				list_remove(&pos->node);
+				aml_clean_object_contents(pos);
+				kfree(pos);
+			}
+			break;
+
+		case AML_OBJ_TYPE_DEVICE: 
+			cur = obj->device.resources;
+			while (cur) {
+				next = cur->next;
+				kfree(cur);
+				cur = next;
+			}
+			break;
+
+		default:
+			break;
+	}
+}
+
+void aml_namespace_insert_node(aml_node_t *node, aml_node_t *parent){
+	node->parent = parent;
+	if (parent) {
+		if (!parent->child) {
+			parent->child = node;
+		} else {
+			aml_node_t *curr = parent->child;
+			while (curr->peer)
+				curr = curr->peer;
+			curr->peer = node;
+		}
+	}
+}
+
+void aml_namespace_delete_node(aml_node_t *node){
+    if(!node) return;
+
+    if(node->child)
+        aml_namespace_delete_node(node->child);
+
+    aml_node_t* peer = node->peer;
+    if(peer)
+        aml_namespace_delete_node(peer);
+
+    aml_clean_object_contents(&node->object);
+    
+    kfree(node);
+}
+
+aml_node_t *aml_namespace_create_node(const char *name) {
+	aml_node_t *node = (aml_node_t *)kzalloc(sizeof(aml_node_t));
+	if (!node) {
+		return NULL;
+	}
+
+	if (name) {
+		strncpy(node->name, name, ACPI_NODE_NAME_MAX);
+		node->name[ACPI_NODE_NAME_MAX - 1] = '\0';
+		node->object.name = node->name;
+	}
+	
+	return node;
+}
+
+aml_node_t *aml_namespace_find_child(aml_node_t *parent, const char *segment) {
+	if (!parent || !segment) return NULL;
+
+	aml_node_t *child = parent->child;
+	while (child) {
+		if (strncmp(child->name, segment, ACPI_NODE_NAME_MAX) == 0) {
+			return child;
+		}
+		child = child->peer;
+	}
+	return NULL;
+}
+
+aml_node_t *aml_namespace_lookup(aml_node_t *scope, const char *path) {
+	if (!path || path[0] == '\0' || !aml_namespace_root_node) {
+		return NULL;
+	}
+
+	const char *p = path;
+	aml_node_t *curr = scope ? scope : aml_namespace_root_node;
+	bool allow_lexical_walk = true;
+
+	if (*p == '\\') {
+		curr = aml_namespace_root_node;
+		allow_lexical_walk = false;
+		p++;
+		if (*p == '\0') {
+			return aml_namespace_root_node;
+		}
+	}
+	else if (*p == '^') {
+		allow_lexical_walk = false;
+		while (*p == '^') {
+			if (curr->parent) {
+				curr = curr->parent;
+			} else {
+				curr = aml_namespace_root_node;
+			}
+			p++;
+		}
+	}
+
+	if (strchr(p, '.') != NULL) {
+		allow_lexical_walk = false;
+	}
+
+	if (allow_lexical_walk) {
+		char seg[ACPI_NODE_NAME_MAX];
+		if (!aml_name_next_segment(&p, seg, sizeof(seg))) {
+			return NULL;
+		}
+
+		aml_node_t *search = curr;
+		while (search) {
+			aml_node_t *found = aml_namespace_find_child(search, seg);
+			if (found) {
+				return found;
+			}
+			search = search->parent;
+		}
+		return NULL;
+	}
+
+	char seg[ACPI_NODE_NAME_MAX];
+	while (aml_name_next_segment(&p, seg, sizeof(seg))) {
+		curr = aml_namespace_find_child(curr, seg);
+		if (!curr) {
+			return NULL;
+		}
+	}
+
+	return curr;
+}

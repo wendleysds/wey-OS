@@ -1,1 +1,1 @@
-obj-y += crs.o object.o eisaid.o primitives.o
+obj-y += crs.o object.o eisaid.o primitives.o alias.o device.o method.o name.o scope.o region.o
