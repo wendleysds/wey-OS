@@ -122,25 +122,6 @@ static __no_return void init(void){
 	unreachable();
 }
 
-// tmp until devtmpfs not exists, will be removed in future.
-static __init int mount_devtmpfs(void){
-	int res = vfs_mkdir("/dev", 0755);
-	if(res < 0 && res != -EEXIST) return res;
-
-	res = vfs_mount(NULL, "/dev", "ramfs", 0x0, 0x0);
-	if(res < 0 && res != -EEXIST) return res;
-
-	char tty_name[16];
-	for(int i = 0; i < TERMINALS_MAX; i++){
-		snprintf(tty_name, sizeof(tty_name), "/dev/tty%d", i + 1);
-
-		res = vfs_mknod(tty_name, 00755 | S_IFCHR, MKDEV(4, i));
-		if(res < 0 && res != -EEXIST) break;
-	}
-
-	return res;
-}
-
 static __init int rest_init(void* unused){
 	init_task = current;
 	init_task->pgid = 1;
@@ -150,7 +131,7 @@ static __init int rest_init(void* unused){
 
 	mmu_mark_ro();
 
-	int res = mount_devtmpfs();
+	int res = vfs_mount(NULL, "/dev", "devtmpfs", 0x0, 0x0);
 	if(res < 0) {
 		pr_info("init: %d: failed to mount devtmpfs\n", res);
 	}

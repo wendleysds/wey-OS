@@ -6,6 +6,8 @@
 #include <def/errno.h>
 #include <fs/vfs.h>
 
+#include <uapi/sys/stat.h>
+
 #define BLKDEV_MAJOR_HASH_SIZE 31
 
 static struct blk_major_name{
@@ -140,9 +142,11 @@ int add_disk(struct gendisk* disk){
 
 	struct device* dev = &bdev->dev;
 	device_initialize(dev);
+
 	dev->devt = MKDEV(disk->major, disk->first_minor);
 	dev->driver_data = bdev;
 	dev->name = disk->name;
+	dev->mode = S_IFBLK | 0660;
 
 	int res = device_register(dev);
 

@@ -39,6 +39,7 @@ struct device_driver {
 /* Base struct for all devices */
 struct device {
 	const char* name;
+	umode_t mode;
 
 	struct bus_type *bus;
 	struct device_driver *driver;
@@ -67,9 +68,13 @@ struct bus_type* bus_find_by_name(const char *name);
 void driver_register(struct device_driver *driver);
 void driver_unregister(struct device_driver *driver);
 
-struct device *device_create    (dev_t devt, void *drvdata, const char *name);
+struct device *device_create(dev_t devt, void *drvdata, const char *name, umode_t mode);
 struct device *device_get_by_name(const char *name);
 struct device *device_get_by_devt(dev_t devt);
+int device_for_each(int (*fn)(struct device *dev));
+
+int devtmpfs_create_node(struct device *dev);
+int devtmpfs_delete_node(struct device *dev);
 
 /*
  * Generic resource helpers

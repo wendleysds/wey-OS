@@ -160,4 +160,4 @@ static __init int dcache_init(void) {
     return 0;
 }
 
-fs_initcall(dcache_init);
+subsys_initcall(dcache_init);

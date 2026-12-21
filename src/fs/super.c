@@ -174,8 +174,8 @@ int vfs_mount(const char *source, const char *mountpoint, const char *fs_name, u
 	INIT_LIST_HEAD(&mount->sibling);
 
 	root_dentry = target_fs->mount(target_fs, source, data);
-	if (IS_ERR_OR_NULL(root_dentry)) {
-		ret = root_dentry ? PTR_ERR(root_dentry) : -EAGAIN;
+	if (IS_ERR(root_dentry)) {
+		ret = PTR_ERR(root_dentry);
 		goto out_mount;
 	}
 

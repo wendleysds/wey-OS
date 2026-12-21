@@ -59,7 +59,7 @@ static const struct super_operations ramfs_sops = {
 	.destroy_inode = ramfs_destroy_inode,
 };
 
-static struct dentry* ramfs_mount(const struct file_system_type* self, const char* source, const void* data){
+struct dentry* ramfs_mount(const struct file_system_type* self, const char* source, const void* data){
 	struct super_block* sb = super_alloc();
 	if (!sb) return ERR_PTR(-ENOMEM);
 

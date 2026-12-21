@@ -6,6 +6,8 @@
 #include <lib/string.h>
 #include <def/errno.h>
 
+#include <uapi/sys/stat.h>
+
 #define MAX_DEVICE_NAME 64
 
 static LIST_HEAD(devices);
@@ -112,6 +114,9 @@ int device_register(struct device *dev){
 	}
 
 	list_add_tail(&dev->node, &devices);
+	if(dev->devt != 0){
+		devtmpfs_create_node(dev);
+	}
 	if(dev->bus){
 		list_add_tail(&dev->bus_list, &dev->bus->device_list);
 		bus_probe_device(dev);
@@ -129,10 +134,27 @@ void device_unregister(struct device *dev){
 		return;
 	}
 
+	if(dev->devt != 0){
+		devtmpfs_delete_node(dev);
+	}
+
 	list_remove(&dev->node);
 }
 
-struct device* device_create(dev_t devt, void *drvdata, const char *name){
+int device_for_each(int (*fn)(struct device *dev)){
+	if(!fn) return -EINVAL;
+
+	struct device* pos;
+	list_for_each_entry(pos, &devices, node){
+		int res = fn(pos);
+		if(res < 0)
+			return res;
+	}
+
+	return SUCCESS;
+}
+
+struct device* device_create(dev_t devt, void *drvdata, const char *name, umode_t mode){
 	if(devt == 0 || !name){
 		return ERR_PTR(-EINVAL); 
 	}
@@ -165,6 +187,7 @@ struct device* device_create(dev_t devt, void *drvdata, const char *name){
 
 	dev->name = s;
 	dev->devt = devt;
+	dev->mode = mode;
 	dev->driver_data = drvdata;
 
 	int res = device_register(dev);

@@ -9,6 +9,7 @@
 #include <lib/stdio.h>
 
 #include <uapi/bits/termios-c_lflags.h>
+#include <uapi/sys/stat.h>
 
 #define TTY_MAX_NAME 32
 
@@ -157,7 +158,7 @@ int tty_register_driver(struct tty_driver* driver){
 
 		buffer[writed] = '\0';
 
-		struct device* dev = device_create(devt, driver, buffer);
+		struct device* dev = device_create(devt, driver, buffer, S_IFCHR | 0666);
 		if(IS_ERR(dev)) {
 			res = PTR_ERR(dev);
 			goto free_all;

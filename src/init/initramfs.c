@@ -83,8 +83,12 @@ static int __init unpack_entry(const struct cpio_file_iter *cpio) {
 
 	if (S_ISDIR(cpio->mode)) {
 		err = vfs_mkdir(cpio->name, cpio->mode);
-		if (err)
+		if(err == -EEXIST) {
+			err = OK;
+		} else if (err) {
 			pr_err("Initrd: mkdir %s failed: %d\n", cpio->name, err);
+		}
+
 		return err;
 	}
 
