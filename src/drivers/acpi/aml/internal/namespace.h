@@ -10,6 +10,7 @@ extern aml_node_t *aml_namespace_root_node;
 
 typedef void (*aml_node_visitor_t)(aml_node_t*);
 
+void aml_clean_object_contents(aml_object_t *obj);
 void aml_namespace_insert_node(aml_node_t *node, aml_node_t *parent);
 void aml_namespace_delete_node(aml_node_t *node);
 aml_node_t *aml_namespace_create_node(const char *name);

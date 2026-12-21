@@ -59,17 +59,23 @@ static aml_node_t *aml_namespace_get_or_create(aml_node_t *scope, const char *pa
 int aml_namespace_parse_scope(aml_node_t *scope, const uint8_t *aml, size_t length) {
 	aml_stream_t stream = { .curr = aml, .end = aml + length, .start = aml };
 	aml_stream_t *s = &stream;
+	aml_node_t *node = NULL;
+
 
 	while (s->curr < s->end) {
 		enum aml_opcode opcode = aml_stream_consume_opcode(s);
 		bool result = false;
+		node = NULL;
 
 		switch (opcode) {
 			case DeviceOpList: 
 				result = aml_namespace_parse_device(scope, s); 
 				break;
 			case MethodOp: 
-				result = aml_namespace_parse_method(scope, s); 
+				result = aml_namespace_parse_method(s, &node); 
+				if(node && result) {
+					aml_namespace_insert_node(node, scope);
+				}
 				break;
 			case ScopeOp: {
 				const uint8_t *pkg_start = s->curr;
@@ -109,10 +115,16 @@ int aml_namespace_parse_scope(aml_node_t *scope, const uint8_t *aml, size_t leng
 				break;
 			}
 			case NameOp: 
-				result = aml_namespace_parse_name(scope, s); 
+				result = aml_namespace_parse_name(s, &node); 
+				if(node && result) {
+					aml_namespace_insert_node(node, scope);
+				}
 				break;
 			case OpRegionOp: 
-				result = aml_namespace_parse_region(scope, s); 
+				result = aml_namespace_parse_region(s, &node);
+				if(node && result) {
+					aml_namespace_insert_node(node, scope);
+				}
 				break;
 			case MutexOp: {
 				result = aml_parse_name_string(s, NULL, 0);

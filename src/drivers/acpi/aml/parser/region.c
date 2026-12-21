@@ -4,7 +4,7 @@
 #include "../internal/stream.h"
 #include "../internal/namespace.h"
 
-bool aml_namespace_parse_region(aml_node_t *scope, aml_stream_t *s) {
+bool aml_namespace_parse_region(aml_stream_t *s, aml_node_t **out_node) {
 	char regionName[ACPI_NODE_NAME_MAX] = {0};
     if (!aml_parse_name_string(s, regionName, ACPI_NODE_NAME_MAX)) return false;
 
@@ -27,14 +27,17 @@ bool aml_namespace_parse_region(aml_node_t *scope, aml_stream_t *s) {
         kfree((void*)length_obj.string);
     }
 
-    aml_node_t *region_node = aml_namespace_create_node(regionName);
-    if (!region_node) return false;
+    if(out_node){
+        aml_node_t *region_node = aml_namespace_create_node(regionName);
+        if (!region_node) return false;
 
-    region_node->object.type = AML_OBJ_TYPE_REGION;
-    region_node->object.region.space_byte = space_byte;
-    region_node->object.region.offset = offset;
-    region_node->object.region.length = length;
+        region_node->object.type = AML_OBJ_TYPE_REGION;
+        region_node->object.region.space_byte = space_byte;
+        region_node->object.region.offset = offset;
+        region_node->object.region.length = length;
 
-    aml_namespace_insert_node(region_node, scope);
+        *out_node = region_node;
+    }
+
     return true;
 }

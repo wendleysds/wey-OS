@@ -15,8 +15,8 @@ bool aml_parse_name_string(aml_stream_t *s, char *out_name, size_t max_len);
 // Namespace
 int aml_namespace_parse_scope(aml_node_t *scope, const uint8_t *aml, size_t length);
 bool aml_namespace_parse_device(aml_node_t *scope, aml_stream_t *s);
-bool aml_namespace_parse_method(aml_node_t *scope, aml_stream_t *s);
-bool aml_namespace_parse_name( aml_node_t *scope, aml_stream_t *s);
-bool aml_namespace_parse_region(aml_node_t *scope, aml_stream_t *s);
+bool aml_namespace_parse_method(aml_stream_t *s, aml_node_t **out_node);
+bool aml_namespace_parse_name(aml_stream_t *s, aml_node_t **out_node);
+bool aml_namespace_parse_region(aml_stream_t *s, aml_node_t **out_node);
 
 #endif

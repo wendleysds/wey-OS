@@ -6,7 +6,7 @@
 
 aml_node_t *aml_namespace_root_node = NULL;
 
-static void aml_clean_object_contents(aml_object_t *obj) {
+void aml_clean_object_contents(aml_object_t *obj) {
 	if (!obj) return;
 
 	acpi_resource_t *cur, *next;
