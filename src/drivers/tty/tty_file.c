@@ -20,13 +20,16 @@ static int tty_file_open(struct inode* ino, struct file* file){
 
 	struct device* dev = device_get_by_devt(ino->dev);
 	if(!dev){
-		return -ENOENT;
+		return -ENODEV;
 	}
 
 	struct tty_driver* driver = dev->driver_data;
 	const int index = MINOR(ino->dev) - driver->minor_start;
 
-	struct tty_struct* tty = tty_ensure_created(driver, index);
+	struct tty_struct *tty = (driver->ops && driver->ops->lookup)
+		? driver->ops->lookup(driver, index)
+		: tty_ensure_created(driver, index);
+
 	if(IS_ERR(tty)){
 		return PTR_ERR(tty);
 	}

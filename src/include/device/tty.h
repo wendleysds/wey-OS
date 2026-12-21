@@ -18,6 +18,7 @@ struct tty_ops {
 	int (*open)(struct tty_struct*, struct file *file);
 	int (*write)(struct tty_struct*, const u8 *buffer, size_t count);
 	int (*ioctl)(struct tty_struct*, unsigned int cmd, unsigned long arg);
+	struct tty_struct *(*lookup)(struct tty_driver *driver, int index);
 };
 
 struct tty_ldisc_ops {

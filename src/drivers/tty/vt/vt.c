@@ -650,14 +650,15 @@ static int vt_tty_install(struct tty_driver *self, struct tty_struct *new_tty){
 		return -EINVAL;
 	}
 
-	if(new_tty->index < 0 || new_tty->index >= TERMINALS_MAX){
+	const int index = new_tty->index - 1;
+	if(index < 0 || index >= TERMINALS_MAX){
 		return -EINVAL;
 	}
 
-	int res = vt_alloc(new_tty->index);
+	int res = vt_alloc(index);
 	if(res) return res;
 
-	struct vt* vt = terminal_get(new_tty->index);
+	struct vt* vt = terminal_get(index);
 	BUG_ON(vt->tty);
 
 	vt->tty = new_tty;
@@ -669,6 +670,19 @@ static int vt_tty_install(struct tty_driver *self, struct tty_struct *new_tty){
 	return OK;
 }
 
+static struct tty_struct *vt_tty_lookup(struct tty_driver *self, int index) {
+    if (index == 0) {
+        struct vt *vt = terminal_get_current();
+        if (!vt) return ERR_PTR(-ENODEV);
+        return tty_ensure_created(self, cur_vt + 1);
+    }
+
+    if (index < 0 || index >= (int)self->num)
+        return ERR_PTR(-EINVAL);
+
+    return tty_ensure_created(self, index);
+}
+
 static int vt_tty_write(struct tty_struct *self, const u8 *buffer, size_t count){
 	if(!self || !buffer){
 		return -EINVAL;
@@ -678,13 +692,14 @@ static int vt_tty_write(struct tty_struct *self, const u8 *buffer, size_t count)
 		return 0;
 	}
 
-	struct vt *terminal = terminal_get(self->index);
-	if(!terminal){
+	const int index = self->index - 1;
+	if(index < 0 || index >= TERMINALS_MAX){
 		return -EINVAL;
 	}
 
+	struct vt *terminal = terminal_get(index);
 	if(!terminal->data){
-		int res = vt_alloc(self->index);
+		int res = vt_alloc(index);
 		if(res < 0){
 			return res;
 		}
@@ -697,7 +712,8 @@ static int vt_tty_write(struct tty_struct *self, const u8 *buffer, size_t count)
 
 static const struct tty_ops vt_tty_ops = {
 	.install = vt_tty_install,
-	.write = vt_tty_write
+	.write = vt_tty_write,
+	.lookup = vt_tty_lookup
 };
 
 static int __init vt_tty_init(void){
@@ -710,14 +726,15 @@ static int __init vt_tty_init(void){
 	driver->ops = &vt_tty_ops;
 	driver->major = 4;
 	driver->minor_start = 0;
-	driver->num = TERMINALS_MAX;
+	driver->num = TERMINALS_MAX + 1;
 
 	int res = tty_register_driver(driver);
-	if(res){
+	if(res < 0){
 		kfree(driver);
+		return res;
 	}
 
-	void* res_ptr = tty_ensure_created(driver, 0);
+	void* res_ptr = tty_ensure_created(driver, 1);
 	if(IS_ERR(res_ptr)){
 		kfree(driver);
 		return PTR_ERR(res_ptr);
