@@ -1,7 +1,9 @@
-#include "../internal/stream.h"
-#include "../internal/parser.h"
 #include <lib/string.h>
 #include <mm/kheap.h>
+
+#include "../internal/stream.h"
+#include "../internal/parser.h"
+#include "../internal/debug.h"
 
 bool aml_parse_object(aml_stream_t *s, aml_object_t *obj) {
 	enum aml_opcode op = aml_stream_read_opcode(s);
@@ -40,21 +42,34 @@ bool aml_parse_object(aml_stream_t *s, aml_object_t *obj) {
 		if (pkg_end > s->end) return false;
 
 		if (op == BufferOp) {
-			if (!aml_parse_integer(s, NULL)) return false;
+			uint64_t buf_size = 0;
+
+			// TODO: Eval term arg
+			if (!aml_parse_integer(s, &buf_size)) return false;
+
+			size_t init_len = (size_t)(pkg_end - s->curr);
+
+			size_t copy_len = (init_len < buf_size) ? init_len : (size_t)buf_size;
+
+			uint8_t *buff = kzalloc(buf_size);
+			if (!buff && buf_size > 0) return false;
+
+			if (copy_len > 0) {
+				memcpy(buff, s->curr, copy_len);
+			}
+
 			obj->type = AML_OBJ_TYPE_BUFFER;
-			obj->buffer.data = s->curr;
-			obj->buffer.length = pkg_end - s->curr;
+			obj->buffer.data = buff;
+			obj->buffer.length = buf_size;
 			s->curr = pkg_end;
 			return true;
 		} else {
 			obj->type = AML_OBJ_TYPE_PACKAGE;
 			
 			if (op == PackageOp) {
-				uint8_t declared_count;
-				aml_stream_consume_u8(s, &declared_count);
+				aml_stream_consume_u8(s, NULL);
 			} else { // VarPackageOp
-				uint64_t var_count;
-				aml_parse_integer(s, &var_count);
+				aml_parse_integer(s, NULL);
 			}
 
 			INIT_LIST_HEAD(&obj->package.list);
@@ -92,4 +107,26 @@ bool aml_parse_object(aml_stream_t *s, aml_object_t *obj) {
 	}
 	
 	return false; 
+}
+
+bool aml_parse_obj_to_u64(const aml_object_t *obj, uint64_t *out_val){
+	if (!obj || !out_val) return false;
+
+    switch (obj->type) {
+        case AML_OBJ_TYPE_INTEGER:
+            *out_val = obj->integer;
+			return true;
+
+		case AML_OBJ_TYPE_FIELD: {
+			aml_debug("aml_obj_to_u64: Field not implemented (region: %d) %s\n", 
+				(int)obj->field.region->object.region.space_byte, 
+				obj->name
+			);
+			return false;
+		}
+
+        default:
+			aml_debug("Object type not supported: %d\n", obj->type);
+            return false;
+    }
 }

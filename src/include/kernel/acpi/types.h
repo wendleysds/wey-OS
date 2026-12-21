@@ -1,12 +1,12 @@
-#ifndef __ACPI_TYPES_H__
-#define __ACPI_TYPES_H__
+#ifndef __ACPI_TYPES_H
+#define __ACPI_TYPES_H
 
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
 #include <lib/list.h>
 
-#define ACPI_NODE_NAME_MAX 5
+#define ACPI_NODE_NAME_MAX 128
 
 typedef enum {
 	AML_OBJ_TYPE_UNINITIALIZED,
@@ -18,6 +18,8 @@ typedef enum {
 	AML_OBJ_TYPE_METHOD,
 	AML_OBJ_TYPE_SCOPE,
 	AML_OBJ_TYPE_REGION,
+	AML_OBJ_TYPE_FIELD,
+	AML_OBJ_TYPE_BUFFER_FIELD,
 } aml_object_type_t;
 
 typedef enum {
@@ -62,7 +64,7 @@ typedef struct aml_object {
 		uint64_t integer;
 		const char* string;
 		struct {
-			const uint8_t *data;
+			uint8_t *data;
 			size_t length;
 		} buffer;
 		struct {
@@ -85,6 +87,17 @@ typedef struct aml_object {
   			char cid[9];
   			acpi_resource_t *resources;
 		} device;
+		struct {
+			struct aml_node *region;
+			uint32_t bit_offset;
+			uint32_t bit_length;
+			uint8_t flags;
+		} field;
+		struct {
+			struct aml_object *buffer_obj;
+			uint32_t bit_offset;
+			uint32_t bit_length;
+		} buffer_field;
 	};
 } aml_object_t;
 

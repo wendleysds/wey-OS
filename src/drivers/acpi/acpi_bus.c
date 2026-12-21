@@ -1,3 +1,4 @@
+#include <kernel/acpi/types.h>
 #include <kernel/device.h>
 #include <kernel/resource.h>
 #include <kernel/acpi.h>
@@ -10,12 +11,8 @@
 #include <lib/string.h>
 #include <def/errno.h>
 
-static int acpi_bus_match (struct device *dev, struct device_driver *drv);
-
-struct bus_type acpi_bus_type = {
-    .name = "acpi",
-    .match = acpi_bus_match,
-};
+#include "aml/internal/parser.h"
+#include "aml/internal/interpreter.h"
 
 static const struct acpi_device_id *acpi_match_id(
     const struct acpi_device *adev,
@@ -30,26 +27,46 @@ static const struct acpi_device_id *acpi_match_id(
     return NULL;
 }
 
-static int acpi_bus_match(struct device *dev, struct device_driver *drv)
-{
-    struct acpi_device *adev = to_acpi_device(dev);
-    struct acpi_driver *adrv = to_acpi_driver(drv);
+static void acpi_device_parse_crs(aml_node_t *node){
+    aml_node_t *child = node->child;
+	while(child){
+        if (strcmp(child->name, "_CRS") != 0) {
+            child = child->peer;
+            continue;
+        };
 
-    if (!adrv->id_table)
-        return 0;
+        if (child->object.type == AML_OBJ_TYPE_BUFFER) {
+            aml_stream_t s = {
+                .curr = child->object.buffer.data,
+                .end = child->object.buffer.data + child->object.buffer.length,
+                .start = child->object.buffer.data
+            };
 
-    return acpi_match_id(adev, adrv->id_table) != NULL;
-}
+            if (!aml_parse_crs_buffer(&s, &node->object)) {
+                pr_err("ACPI: %s: Failed to parse CRS buffer for device %s\n", node->name, child->name);
+            }
+        } else if (child->object.type == AML_OBJ_TYPE_METHOD) {
+            aml_object_t res = {0};
+            pr_debug("ACPI: %s: Evaluating method CRS\n", node->name);
+            if (aml_eval_method(child, NULL, 0, &res) && res.type == AML_OBJ_TYPE_BUFFER) {
+                aml_stream_t s = {
+                    .curr  = res.buffer.data,
+                    .end   = res.buffer.data + res.buffer.length,
+                    .start = res.buffer.data
+                };
 
-int acpi_register_driver(struct acpi_driver *adrv)
-{
-    if (!adrv || !adrv->id_table)
-        return -EINVAL;
+                if (!aml_parse_crs_buffer(&s, &node->object)) {
+                    pr_err("ACPI: %s: Failed to parse dynamic CRS\n", node->name);
+                }
+            }else{
+                pr_err("ACPI: %s: Failed to evaluate method CRS\n", node->name);
+            }
+        } else {
+            pr_err("ACPI: %s: Unsuported CRS type %d\n", node->name, child->object.type);
+        }
 
-    adrv->driver.bus = &acpi_bus_type;
-
-    driver_register(&adrv->driver);
-    return 0;
+        child = child->peer;
+    }
 }
 
 void acpi_unregister_driver(struct acpi_driver *adrv)
@@ -108,19 +125,51 @@ static void acpi_build_resources(struct device *dev, acpi_resource_t *list)
     }
 }
 
-void acpi_register_device(aml_object_t *obj)
+static int acpi_bus_match(struct device *dev, struct device_driver *drv)
 {
+    struct acpi_device *adev = to_acpi_device(dev);
+    struct acpi_driver *adrv = to_acpi_driver(drv);
+
+    if (!adrv->id_table)
+        return 0;
+
+    int matched = acpi_match_id(adev, adrv->id_table) != NULL;
+
+    if(matched){
+        aml_node_t *node = adev->node;
+        if (!node || node->object.type != AML_OBJ_TYPE_DEVICE)
+            return 0;
+
+        acpi_device_parse_crs(node);
+        acpi_build_resources(&adev->dev, node->object.device.resources);
+    }
+
+    return matched;
+}
+
+static struct bus_type acpi_bus_type = {
+    .name = "acpi",
+    .match = acpi_bus_match,
+};
+
+int acpi_register_driver(struct acpi_driver *adrv)
+{
+    if (!adrv || !adrv->id_table)
+        return -EINVAL;
+
+    adrv->driver.bus = &acpi_bus_type;
+
+    driver_register(&adrv->driver);
+    return 0;
+}
+
+static void acpi_register_device(aml_node_t *node){
+    aml_object_t *obj = &node->object;
     if (!obj || obj->type != AML_OBJ_TYPE_DEVICE)
         return;
 
     if (obj->device.hid[0] == '\0' && obj->device.cid[0] == '\0')
         return;
-
-    if (!obj->device.resources) {
-        pr_notice("ACPI: skipped device %s (%s)\n",
-               obj->device.hid[0] ? obj->device.hid : obj->device.cid, obj->name);
-        return;
-    }
 
     struct acpi_device *adev = kzalloc(sizeof(struct acpi_device));
     if (!adev) {
@@ -135,6 +184,7 @@ void acpi_register_device(aml_object_t *obj)
     device_initialize(&adev->dev);
     adev->dev.bus    = &acpi_bus_type;
     adev->dev.parent = NULL;
+    adev->node = node;
 
     const char *name = adev->hid[0] ? adev->hid : adev->cid;
     adev->dev.name = strdup(name);
@@ -142,10 +192,6 @@ void acpi_register_device(aml_object_t *obj)
         kfree(adev);
         return;
     }
-
-    /* Convert ACPI resources -> generic struct resource list */
-    if (obj->device.resources)
-        acpi_build_resources(&adev->dev, obj->device.resources);
 
     int ret = device_register(&adev->dev);
     if (ret) {
@@ -161,10 +207,15 @@ void acpi_register_device(aml_object_t *obj)
     pr_cont("\n");
 }
 
+static __init void acpi_enumerate_devices(void){
+	acpi_namespace_walk(acpi_register_device);
+}
+
 static __init int acpi_bus_init(void)
 {
     bus_register(&acpi_bus_type);
+    acpi_enumerate_devices();
     return 0;
 }
 
-postcore_initcall(acpi_bus_init);
+subsys_initcall(acpi_bus_init);

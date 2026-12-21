@@ -1,6 +1,8 @@
 #include <lib/stdio.h>
 #include "internal/debug.h"
 
+#ifdef CONFIG_DEBUG_AML
+
 void aml_debug(const char *restrict fmt, ...) {
     char buffer[AML_DEBUG_BUFFER_SIZE];
 
@@ -9,7 +11,7 @@ void aml_debug(const char *restrict fmt, ...) {
     vsnprintf(buffer, sizeof(buffer), fmt, args);
     va_end(args);
 
-    printk(KLOG_DEBUG AML_DEBUG_MSG_PREFIX " %s\n", buffer);
+    printk(KLOG_DEBUG AML_DEBUG_MSG_PREFIX " %s", buffer);
 }
 
 const char *aml_opcode_to_string(enum aml_opcode opcode) {
@@ -138,3 +140,5 @@ const char *aml_opcode_to_string(enum aml_opcode opcode) {
 	else if(opcode == DecodeFailed)return "DecodeFailed";
 	else return "UnknownOp";
 }
+
+#endif

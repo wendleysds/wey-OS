@@ -70,6 +70,25 @@ void aml_namespace_delete_node(aml_node_t *node){
     kfree(node);
 }
 
+void aml_namespace_remove_node(aml_node_t *node) {
+	if (!node) return;
+
+	if (node->parent) {
+		aml_node_t **pp = &node->parent->child;
+		while (*pp) {
+			if (*pp == node) {
+				*pp = node->peer;
+				break;
+			}
+			pp = &(*pp)->peer;
+		}
+		node->parent = NULL;
+	}
+
+	node->peer = NULL;
+	aml_namespace_delete_node(node);
+}
+
 aml_node_t *aml_namespace_create_node(const char *name) {
 	aml_node_t *node = (aml_node_t *)kzalloc(sizeof(aml_node_t));
 	if (!node) {

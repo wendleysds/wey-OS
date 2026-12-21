@@ -133,9 +133,20 @@ int aml_namespace_parse_scope(aml_node_t *scope, const uint8_t *aml, size_t leng
 			}
 			break;
 
+			case FieldOp: {
+				aml_node_t *fields = NULL;
+				result = aml_namespace_parse_field(s, scope, &fields);
+				while (fields && result) {
+					aml_node_t *next = fields->peer;
+					fields->peer = NULL;
+					aml_namespace_insert_node(fields, scope);
+					fields = next;
+				}
+			}
+			break;
+
 			default:
 				switch (opcode) {
-					case FieldOp:
 					case ThermalZoneOpList:
 					case BankFieldOp:
 					case IndexFieldOp:
@@ -151,14 +162,14 @@ int aml_namespace_parse_scope(aml_node_t *scope, const uint8_t *aml, size_t leng
 						result = true;
 						break;
 					default:
-						aml_debug("Unknown opcode: %#02x (%s)\n", opcode, aml_opcode_to_string(opcode));
+						aml_debug("scope: Unknown opcode: %#02x (%s)\n", opcode, aml_opcode_to_string(opcode));
 						return 1;
 				}
 				break;
 		}
 
 		if (!result){
-			aml_debug("Failed to parse opcode: %#02x (%s)\n", opcode, aml_opcode_to_string(opcode));
+			aml_debug("scope: Failed to parse opcode: %#02x (%s)\n", opcode, aml_opcode_to_string(opcode));
 			return 1;
 		}
 	}

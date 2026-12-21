@@ -5,6 +5,8 @@
 #include <kernel/resource.h>
 #include <lib/list.h>
 
+struct aml_node;
+
 /*
  * ACPI device
  *
@@ -17,6 +19,7 @@
  */
 struct acpi_device {
     struct device dev;  /* must be first */
+    struct aml_node *node;   /* pointer to AML node */
     char hid[9];        /* Hardware ID  (_HID), e.g. "PNP0501" */
     char cid[9];        /* Compatible ID (_CID), optional       */
 };
@@ -68,8 +71,5 @@ static inline struct resource *acpi_get_resource(
 
 #define acpi_for_each_resource(res, adev) \
     for ((res) = (adev)->dev.resources; (res) != NULL; (res) = (res)->sibling)
-
-/* Global ACPI bus type (registered during acpi_bus_init) */
-extern struct bus_type acpi_bus_type;
 
 #endif
