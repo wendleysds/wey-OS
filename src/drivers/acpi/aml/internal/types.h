@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <lib/list.h>
 
-#define ACPI_NODE_NAME_MAX 5
+#define ACPI_NODE_NAME_MAX 128
 
 typedef enum {
 	AML_OBJ_TYPE_UNINITIALIZED,

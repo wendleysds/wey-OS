@@ -162,8 +162,6 @@ static bool aml_parse_device(aml_stream_t *s, aml_node_t *scope) {
 		aml_parse_namespace_scope(s->curr, pkg_end - s->curr, node);
 	}
 
-	acpi_populate_device(node);
-
 	s->curr = pkg_end;
 	return true;
 }
@@ -260,6 +258,132 @@ static bool aml_parse_regionop(aml_stream_t *s, aml_node_t *scope) {
     return true;
 }
 
+static aml_node_t *aml_find_child(aml_node_t *parent, const char *segment) {
+	if (!parent || !segment) return NULL;
+
+	aml_node_t *child = parent->child;
+	while (child) {
+		if (strncmp(child->name, segment, ACPI_NODE_NAME_MAX) == 0) {
+			return child;
+		}
+		child = child->peer;
+	}
+	return NULL;
+}
+
+static bool aml_next_segment(const char **p, char *out, size_t out_size) {
+	if (!p || !*p || **p == '\0') return false;
+
+	size_t i = 0;
+	while (**p != '\0' && **p != '.') {
+		if (i + 1 < out_size) {
+			out[i++] = **p;
+		}
+		(*p)++;
+	}
+	out[i] = '\0';
+
+	if (**p == '.') {
+		(*p)++;
+	}
+	return i > 0;
+}
+
+static aml_node_t *aml_namespace_get_or_create(aml_node_t *scope, const char *path) {
+	if (!path || path[0] == '\0' || !root_node) {
+		return NULL;
+	}
+
+	const char *p = path;
+	aml_node_t *curr = scope ? scope : root_node;
+
+	if (*p == '\\') {
+		curr = root_node;
+		p++;
+		if (*p == '\0') return root_node;
+	} else if (*p == '^') {
+		while (*p == '^') {
+			curr = curr->parent ? curr->parent : root_node;
+			p++;
+		}
+	}
+
+	char seg[ACPI_NODE_NAME_MAX];
+	while (aml_next_segment(&p, seg, sizeof(seg))) {
+		aml_node_t *next = aml_find_child(curr, seg);
+		if (!next) {
+			next = aml_namespace_create_node(seg);
+			if (!next) return NULL;
+			next->object.type = AML_OBJ_TYPE_SCOPE;
+			aml_namespace_insert_node(next, curr);
+		}
+		curr = next;
+	}
+
+	return curr;
+}
+
+aml_node_t *aml_namespace_lookup(aml_node_t *scope, const char *path) {
+	if (!path || path[0] == '\0' || !root_node) {
+		return NULL;
+	}
+
+	const char *p = path;
+	aml_node_t *curr = scope ? scope : root_node;
+	bool allow_lexical_walk = true;
+
+	if (*p == '\\') {
+		curr = root_node;
+		allow_lexical_walk = false;
+		p++;
+		if (*p == '\0') {
+			return root_node;
+		}
+	}
+	else if (*p == '^') {
+		allow_lexical_walk = false;
+		while (*p == '^') {
+			if (curr->parent) {
+				curr = curr->parent;
+			} else {
+				curr = root_node;
+			}
+			p++;
+		}
+	}
+
+	if (strchr(p, '.') != NULL) {
+		allow_lexical_walk = false;
+	}
+
+	if (allow_lexical_walk) {
+		char seg[ACPI_NODE_NAME_MAX];
+		if (!aml_next_segment(&p, seg, sizeof(seg))) {
+			return NULL;
+		}
+
+		aml_node_t *search = curr;
+		while (search) {
+			aml_node_t *found = aml_find_child(search, seg);
+			if (found) {
+				return found;
+			}
+			search = search->parent;
+		}
+		return NULL;
+	}
+
+	char seg[ACPI_NODE_NAME_MAX];
+	while (aml_next_segment(&p, seg, sizeof(seg))) {
+		curr = aml_find_child(curr, seg);
+		if (!curr) {
+			return NULL;
+		}
+	}
+
+	return curr;
+}
+
 static int aml_parse_namespace_scope(const uint8_t *aml, size_t length, aml_node_t *scope) {
 	aml_stream_t stream = { .curr = aml, .end = aml + length, .start = aml };
 	aml_stream_t *s = &stream;
@@ -278,34 +402,34 @@ static int aml_parse_namespace_scope(const uint8_t *aml, size_t length, aml_node
 			case ScopeOp: {
 				const uint8_t *pkg_start = s->curr;
 				uint32_t pkg_len;
-				if (!aml_parse_pkg_length(s, &pkg_len)){
+				if (!aml_parse_pkg_length(s, &pkg_len)) {
 					result = false;
 					break;
 				}
 
 				const uint8_t *scope_end = pkg_start + pkg_len;
-				if (scope_end > s->end){
+				if (scope_end > s->end) {
 					result = false;
 					break;
 				}
 
-				char name[ACPI_NODE_NAME_MAX] = {0};
-				if (!aml_parse_name_string(s, name, ACPI_NODE_NAME_MAX)){
+				char path[128] = {0};
+				if (!aml_parse_name_string(s, path, sizeof(path))) {
 					result = false;
 					break;
 				}
 
-				aml_node_t *node = aml_namespace_create_node(name);
-				if (!node) {
+				aml_node_t *target = aml_namespace_lookup(scope, path);
+				if (!target) {
+					target = aml_namespace_get_or_create(scope, path);
+				}
+				if (!target) {
 					result = false;
 					break;
 				}
-
-				aml_namespace_insert_node(node, scope);
-				node->object.type = AML_OBJ_TYPE_SCOPE;
 
 				if (s->curr < scope_end) {
-					aml_parse_namespace_scope(s->curr, scope_end - s->curr, node);
+					aml_parse_namespace_scope(s->curr, scope_end - s->curr, target);
 				}
 
 				s->curr = scope_end;
@@ -361,12 +485,28 @@ static int aml_parse_namespace_scope(const uint8_t *aml, size_t length, aml_node
 	return 0;
 }
 
-int acpi_load_namespace(const uint8_t *aml, size_t length) {
-	root_node = aml_namespace_create_node("\\");
-	if (!root_node) return 1;
+static void acpi_populate_devices_recursive(aml_node_t *node) {
+    if (!node) return;
 
-	aml_parse_namespace_scope(aml, length, root_node);
-	return 0;
+    if (node->object.type == AML_OBJ_TYPE_DEVICE) {
+        acpi_populate_device(node);
+    }
+
+    acpi_populate_devices_recursive(node->child);
+    acpi_populate_devices_recursive(node->peer);
+}
+
+int acpi_load_namespace(const uint8_t *aml, size_t length) {
+    root_node = aml_namespace_create_node("\\");
+    if (!root_node) return 1;
+
+    int ret = aml_parse_namespace_scope(aml, length, root_node);
+    if (ret != 0) {
+        return ret;
+    }
+
+    acpi_populate_devices_recursive(root_node);
+    return 0;
 }
 
 void acpi_unload_namespace(void) {

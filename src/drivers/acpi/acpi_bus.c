@@ -117,8 +117,8 @@ void acpi_register_device(aml_object_t *obj)
         return;
 
     if (!obj->device.resources) {
-        pr_notice("ACPI: device %s has no \"static\" resources, skipping...\n",
-               obj->device.hid[0] ? obj->device.hid : obj->device.cid);
+        pr_notice("ACPI: skipped device %s (%s)\n",
+               obj->device.hid[0] ? obj->device.hid : obj->device.cid, obj->name);
         return;
     }
 
@@ -155,7 +155,7 @@ void acpi_register_device(aml_object_t *obj)
         return;
     }
 
-    pr_info("ACPI: registered device %s", name);
+    pr_info("ACPI: registered device %s (%s)", name, obj->name);
     if (adev->cid[0] && strcmp(adev->hid, adev->cid) != 0)
         pr_cont(" (CID: %s)", adev->cid);
     pr_cont("\n");
