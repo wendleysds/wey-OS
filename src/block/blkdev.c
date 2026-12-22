@@ -1,11 +1,13 @@
 #include <device/blkdev.h>
 #include <kernel/printk.h>
+#include <kernel/sched.h>
 #include <kernel/init.h>
 #include <lib/string.h>
 #include <def/config.h>
 #include <def/errno.h>
 #include <fs/vfs.h>
 
+#include <asm/cpu.h>
 #include <uapi/sys/stat.h>
 
 #define BLKDEV_MAJOR_HASH_SIZE 31
@@ -33,10 +35,6 @@ static int find_free_major(){
 }
 
 int blkdev_register(unsigned int major, const char* name){
-	if (major >= BLKDEV_MAJOR_HASH_SIZE) {
-		return -EINVAL;
-	}
-
 	struct blk_major_name** cur, *entry;
 
 	if(major == 0){
@@ -82,9 +80,6 @@ void blkdev_unregister(unsigned int major, const char *name){
 	if (!name)
 		return;
 
-	if (major >= BLKDEV_MAJOR_HASH_SIZE)
-		return;
-
 	cur = &major_names[major_to_index(major)];
 
 	while (*cur) {
@@ -102,9 +97,6 @@ void blkdev_unregister(unsigned int major, const char *name){
 
 int add_disk(struct gendisk* disk){
 	if (!disk)
-		return -EINVAL;
-
-	if (disk->major >= BLKDEV_MAJOR_HASH_SIZE)
 		return -EINVAL;
 
 	struct blk_major_name* entry = major_names[major_to_index(disk->major)];
@@ -183,14 +175,6 @@ void remove_disk(struct gendisk* disk){
 	// TODO: Remove disk from list and clear memory
 }
 
-static int blkdev_open(struct inode *ino, struct file *file){
-	return -ENOSYS;
-}
-
-struct blkdev* blk_find_by_name(const char* name){
-	return ERR_PTR(-ENOSYS);
-}
-
 struct blkdev* blk_lookup(unsigned int major, unsigned int minor){
 	struct gendisk* disk;
 	struct blkdev* dev;
@@ -215,12 +199,14 @@ struct blkdev* blk_lookup(unsigned int major, unsigned int minor){
 }
 
 struct gendisk* gendisk_alloc(){
-	return kzalloc(sizeof(struct gendisk));
-}
+	struct gendisk *disk = kzalloc(sizeof(*disk));
+	if (disk){
+		INIT_LIST_HEAD(&disk->list);
+		INIT_LIST_HEAD(&disk->blkdevs);
+	}
 
-const struct file_operations def_blk_fops = {
-	.open = blkdev_open,
-};
+	return disk;
+}
 
 static __init int blkdev_init(){
 	memset(major_names, 0x0, sizeof(major_names));
