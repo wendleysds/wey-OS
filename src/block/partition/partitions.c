@@ -3,8 +3,11 @@
 #include <kernel/sched.h>
 #include <kernel/wait.h>
 #include <lib/string.h>
+#include <lib/stdio.h>
 #include <def/errno.h>
 #include <mm/kheap.h>
+
+#include <uapi/sys/stat.h>
 
 #include "internal.h"
 
@@ -78,11 +81,36 @@ int __blk_add_disk_partition(struct gendisk *disk, uint32_t index, uint64_t star
 	bdev_part->queue = disk->bdev->queue;
 	bdev_part->disk = disk;
 
+	char *name = kmalloc(32);
+	if (!name){
+		pr_err("BLK: failed to allocate memory for partition name");
+		kfree(bdev_part);
+		return -ENOMEM;
+	}
+
+	snprintf(name, 32, "%s%u", disk->name, index);
+
+	struct device *dev = &bdev_part->dev;
+	device_initialize(dev);
+
+	dev->name = name;
+	dev->devt = MKDEV(disk->major, bdev_part->minor);
+	dev->mode = S_IFBLK | 0660;
+	dev->driver_data = bdev_part;
+
+	int res = device_register(dev);
+	if(res < 0){
+		pr_err("BLK: failed to register partition %s", name);
+		kfree(name);
+		kfree(bdev_part);
+		return res;
+	}
+
 	list_add_tail(&bdev_part->list, &disk->blkdevs);
 
-	pr_info("BLK: found partition \"%s%u\" (major=%u minor=%u start=%llu sectors=%llu)\n",
-			disk->name, bdev_part->minor, bdev_part->major, bdev_part->minor,
-			(unsigned long long)start_lba, (unsigned long long)nr_sectors);
+	pr_info("BLK: found partition \"%s\" (major=%u minor=%u start=%llu sectors=%llu)\n",
+		name, bdev_part->major, bdev_part->minor,
+		(unsigned long long)start_lba, (unsigned long long)nr_sectors);
 
 	return 0;
 }
