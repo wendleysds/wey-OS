@@ -1,1 +1,1 @@
-subdir-y += video/ tty/ base/ ata/ input/ pci/ acpi/ irqchip/
+subdir-y += video/ tty/ base/ ata/ input/ pci/ acpi/ irqchip/ char/
