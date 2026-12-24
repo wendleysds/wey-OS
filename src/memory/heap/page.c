@@ -182,7 +182,8 @@ int __init buddy_init(void){
 }
 
 struct page* page_alloc(uint8_t order, uint16_t flags) {
-	spin_lock(&global_zone.lock);
+	unsigned long _flags;
+	spin_lock_irqsave(&global_zone.lock, &_flags);
 
 	for (uint8_t cur = order; cur < MAX_ORDER; cur++) {
 		struct free_area *area = &global_zone.free_area[cur];
@@ -232,11 +233,11 @@ struct page* page_alloc(uint8_t order, uint16_t flags) {
 		atomic_set(&page->refcount, 1);
 		global_zone.free_pages -= (1UL << order);
 
-		spin_unlock(&global_zone.lock);
+		spin_unlock_irqrestore(&global_zone.lock, &_flags);
 		return page;
 	}
 
-	spin_unlock(&global_zone.lock);
+	spin_unlock_irqrestore(&global_zone.lock, &_flags);
 	return NULL;
 }
 
@@ -244,7 +245,8 @@ int page_free(struct page *page){
 	if (!page)
 		return -EINVAL;
 
-	spin_lock(&global_zone.lock);
+	unsigned long _flags;
+	spin_lock_irqsave(&global_zone.lock, &_flags);
 
 	int res = SUCCESS;
 
@@ -306,7 +308,7 @@ int page_free(struct page *page){
 	global_zone.free_pages += (1UL << orig_order);
 
 out:
-	spin_unlock(&global_zone.lock);
+	spin_unlock_irqrestore(&global_zone.lock, &_flags);
 	return res;
 }
 

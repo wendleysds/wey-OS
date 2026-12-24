@@ -1,6 +1,7 @@
 #ifndef _SLAB_H
 #define _SLAB_H
 
+#include <sync/spinlock.h>
 #include <lib/list.h>
 #include <stdint.h>
 #include <stddef.h>
@@ -11,17 +12,19 @@
 #define SLAB_MAX_SIZE 2048
 
 struct slab {
-	struct list_head list;  // link to other slabs in cache
-	void *start;            // start of slab memory
-	void *free_list;        // list of free objects
-	uint32_t free_count;    // number of free objects
-	uint32_t total_objects; // total objects in slab
-	struct page *page;      // page allocated for this slab
+	struct list_head list;
+	struct slab_cache *cache;
+	struct page *page;
+	void *start;
+	void *free_list;
+	uint32_t free_count;
+	uint32_t total_objects;
 };
 
 struct slab_cache {
 	size_t object_size;
-	struct list_head slabs; // list of slabs
+	struct list_head slabs;
+	spinlock_t lock;
 };
 
 void slab_init();
