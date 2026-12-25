@@ -48,6 +48,19 @@ static void scheduler_tick(void* unused){
 	need_resched = 1;
 }
 
+asmlinkage int preempt_should_resched(void){
+	struct task *cur = current;
+
+	if (!need_resched)
+		return 0;
+
+	if (!regs_is_user_mode(&cur->regs) && cur && cur != &idle_task)
+		return 0;
+
+	need_resched = 0;
+	return 1;
+}
+
 asmlinkage void schedule(){
 	if(unlikely(!scheduling)){
 		return;

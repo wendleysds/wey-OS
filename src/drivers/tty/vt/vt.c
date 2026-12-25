@@ -369,12 +369,6 @@ static void vt_csi_dispatch(struct vt_data *vt, char final)
 	}
 }
 
-#include <io/ports.h>
-static void serial_putchar(int ch){
-	while(!(inb(0x3f8 + 5) & 0x20));
-	outb(0x3f8, ch);
-}
-
 static void vt_putc(struct vt_data *vt, char ch){
 	if(!vt->vt_sw->putc){
 		return;
@@ -385,8 +379,6 @@ static void vt_putc(struct vt_data *vt, char ch){
 			return;
 		}
 	}
-
-	serial_putchar(ch);
 
 	switch (ch) {
 		case '\a':
@@ -529,7 +521,8 @@ static void vt_switch(int new_vt){
 }
 
 void vt_puts(struct vt_data *vt, const char *s){
-	spin_lock(&vt->lock);
+	unsigned long flags;
+	spin_lock_irqsave(&vt->lock, &flags);
 
 	if (vt_is_visible(vt)) vt->vt_sw->cursor(vt, 0);
 	while (*s) {
@@ -537,11 +530,12 @@ void vt_puts(struct vt_data *vt, const char *s){
 	}
 	if (vt_is_visible(vt)) vt->vt_sw->cursor(vt, !vt->cursor_hidden);
 
-	spin_unlock(&vt->lock);
+	spin_unlock_irqrestore(&vt->lock, &flags);
 }
 
 static void vt_write(struct vt_data *vt, const char *buf, int length){
-	spin_lock(&vt->lock);
+	unsigned long flags;
+	spin_lock_irqsave(&vt->lock, &flags);
 
 	if (vt_is_visible(vt)) vt->vt_sw->cursor(vt, 0);
 	for(int i = 0; i < length; i++){
@@ -549,27 +543,7 @@ static void vt_write(struct vt_data *vt, const char *buf, int length){
 	}
 	if (vt_is_visible(vt)) vt->vt_sw->cursor(vt, !vt->cursor_hidden);
 
-	spin_unlock(&vt->lock);
-}
-
-static void vt_clean(struct vt_data* vt){
-	spin_lock(&vt->lock);
-	if(vt_is_visible(vt) && vt->vt_sw->clean){
-		vt->vt_sw->clean(vt);
-	}
-
-	uint16_t *buf = vt->screenbuffer;
-	unsigned int cells = vt->screenbuffer_size / sizeof(uint16_t);
-
-	for (unsigned int i = 0; i < cells; i++)
-		buf[i] = vt->vt_erase_char;
-
-
-	if(!vt->vt_sw->clean && vt_is_visible(vt)){
-		vt_redraw(vt);
-	}
-
-	spin_unlock(&vt->lock);
+	spin_unlock_irqrestore(&vt->lock, &flags);
 }
 
 static void vt_write_current_active(const char *buf, int length){

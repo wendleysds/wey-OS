@@ -1,5 +1,6 @@
 #include <def/errno.h>
 #include <kernel/sched.h>
+#include <kernel/printk.h>
 #include <kernel/wait_event.h>
 #include <asm/cpu.h>
 
@@ -135,7 +136,13 @@ static int ide_wait_irq(struct ide_channel *ch, uint32_t timeout_ms){
 	ch->irq_pending = false;
 	spin_unlock_irqrestore(&ch->irq_lock, &flags);
 
-	return (rem > 0 || completed) ? SUCCESS : -ETIME;
+	int res = (rem > 0 || completed) ? SUCCESS : -ETIME;
+
+	if(res < 0){
+		pr_warning("IDE: IRQ timeout\n");
+	}
+
+	return res;
 }
 
 int ide_identify(struct ide_device *dev, uint16_t *id_buf){

@@ -68,10 +68,12 @@ _switch_to:
 	push ebx
 	push esi
 	push edi
+	pushfd
 
 	mov REG_KSP(eax+4), esp
 	mov esp, REG_KSP(ecx+4)
 
+	popfd
 	pop edi
 	pop esi
 	pop ebx
@@ -91,6 +93,7 @@ _switch_to:
 _no_prev:
 	mov esp, REG_KSP(ecx+4)
 
+	popfd
 	pop edi
 	pop esi
 	pop ebx

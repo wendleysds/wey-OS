@@ -62,7 +62,7 @@ out:
 	*(--ksp) = (unsigned long)0; // ebx
 	*(--ksp) = (unsigned long)0; // esi
 	*(--ksp) = (unsigned long)0; // edi
-
+	*(--ksp) = (unsigned long)X86_EFLAGS_FIXED; // eflags (IF=0 until iret)
 
 	c->regs.ksp = (unsigned long)ksp;
 	return;

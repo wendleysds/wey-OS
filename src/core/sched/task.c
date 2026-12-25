@@ -136,12 +136,25 @@ void task_reparent_children(struct task* task, struct task* new_parent){
 	}
 }
 
+static void task_release_exit_resources(struct task *task){
+	if(task->cwd.dentry){
+		dentry_put(task->cwd.dentry);
+		task->cwd.dentry = NULL;
+	}
+
+	if(task->files){
+		file_table_destroy(task->files);
+		task->files = NULL;
+	}
+}
+
 void task_exit(struct task* task, int status){
 	if(unlikely(task->pid == 1)){
 		panic("Attempting to exit init process! status=%d sig=%d", WEXITSTATUS(status), WTERMSIG(status));
 	}
 
 	task->exit_code = status;
+	task_release_exit_resources(task);
 	task->state = TASK_ZOMBIE;
 
 	task_reparent_children(task, init_task);
@@ -177,10 +190,7 @@ int task_remove_file(struct task* task, int fd){
 }
 
 static void task_free_resources(struct task *task){
-	if(task->cwd.dentry){
-		dentry_put(task->cwd.dentry);
-		task->cwd.dentry = NULL;
-	}
+	task_release_exit_resources(task);
 
 	if(task->kstack){
 		kfree(task->kstack);
@@ -190,11 +200,6 @@ static void task_free_resources(struct task *task){
 	if(task->mm){
 		task_destroy_mm(task);
 		task->mm = NULL;
-	}
-
-	if(task->files){
-		file_table_destroy(task->files);
-		task->files = NULL;
 	}
 
 	fpu_release(task);
@@ -224,8 +229,8 @@ void asmlinkage task_handle_prev_status(struct task* prev){
 
 	switch (prev->state) {
 		case TASK_ZOMBIE:
-			task_free_resources(prev);
-			break;
+			// files/cwd are released in task_exit(); kstack/mm/fpu in task_destroy().
+			return;
 		case TASK_RUNNING:
 			prev->state = TASK_READY;
 			scheduler_add(prev); 

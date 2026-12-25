@@ -237,8 +237,6 @@ void file_table_destroy(struct file_table *table) {
 		return;
 	}
 
-	spin_lock(&table->lock);
-
 	for (size_t i = 0; i < table->capacity; i++) {
 		if (table->files[i]) {
 			file_put(table->files[i]);
@@ -247,8 +245,6 @@ void file_table_destroy(struct file_table *table) {
 
 	kfree(table->files);
 	kfree(table->cloexec);
-
-	spin_unlock(&table->lock);
 	kfree(table);
 }
 

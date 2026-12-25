@@ -98,8 +98,9 @@ static void _build_irq_info(struct irq_info* info, struct registers* regs){
 }
 
 asmlinkage void arch_handle_irq(struct registers* regs){
-	if(likely(current))
+	if(likely(current) && regs_is_user_mode(regs)){
 		current->regs = *regs;
+	}
 
 	struct irq_info info;
 	memset(&info, 0x0, sizeof(info));
@@ -112,7 +113,7 @@ asmlinkage void arch_handle_irq(struct registers* regs){
 		clockevent_fire();
 	}
 
-	if(likely(current)){
+	if(likely(current) && regs_is_user_mode(regs)){
 		*regs = current->regs;
 	}
 }
