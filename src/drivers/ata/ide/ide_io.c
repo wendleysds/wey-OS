@@ -1,7 +1,9 @@
+#include <arch-config.h>
 #include <def/errno.h>
 #include <kernel/sched.h>
 #include <kernel/printk.h>
 #include <kernel/wait_event.h>
+#include <mm/kmap.h>
 #include <asm/cpu.h>
 
 #include "ide_internal.h"
@@ -309,7 +311,7 @@ static int ide_pio_transfer(
 }
 
 static int ide_validate_bio(const struct ata_device *ata, const struct bio *bio){
-	if (!bio->buffer || bio->nr_sectors == 0) {
+	if (!bio->vecs || bio->nr_vecs == 0 || bio->nr_sectors == 0) {
 		return -EINVAL;
 	}
 
@@ -324,6 +326,25 @@ static int ide_validate_bio(const struct ata_device *ata, const struct bio *bio)
 
 	if (!ata->info.lba48 &&
 	    (bio->sector + bio->nr_sectors > 0x0FFFFFFFULL)) {
+		return -EINVAL;
+	}
+
+	unsigned int total_secs = 0;
+	for (unsigned int i = 0; i < bio->nr_vecs; i++) {
+		const struct bio_vec *bv = &bio->vecs[i];
+		if (!bv->page || bv->len == 0) {
+			return -EINVAL;
+		}
+		if (bv->offset + bv->len > PAGE_SIZE) {
+			return -EINVAL;
+		}
+		if ((bv->len % ata->info.sec_size) != 0) {
+			return -EINVAL;
+		}
+		total_secs += bv->len / ata->info.sec_size;
+	}
+
+	if (total_secs != bio->nr_sectors) {
 		return -EINVAL;
 	}
 
@@ -357,8 +378,27 @@ static int ide_submit(struct ata_device *ata, struct request *req){
 	mutex_lock(&ch->io_lock);
 
 	for (struct bio *bio = req->bio_list; bio; bio = bio->next) {
-		res = ide_pio_transfer(dev, is_write, bio->sector,
-				       bio->nr_sectors, bio->buffer);
+		sector_t lba = bio->sector;
+
+		for (unsigned int i = 0; i < bio->nr_vecs; i++) {
+			struct bio_vec *bv = &bio->vecs[i];
+			unsigned int nr = bv->len / ata->info.sec_size;
+
+			uint8_t *va = (uint8_t *)kmap(bv->page);
+			if (!va) {
+				res = -ENOMEM;
+				break;
+			}
+
+			res = ide_pio_transfer(dev, is_write, lba, nr, va + bv->offset);
+			kunmap(bv->page);
+			if (res != SUCCESS) {
+				break;
+			}
+
+			lba += nr;
+		}
+
 		if (res != SUCCESS) {
 			break;
 		}
