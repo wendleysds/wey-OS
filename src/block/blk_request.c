@@ -1,4 +1,5 @@
 #include <device/blkdev.h>
+#include <sync/completion.h>
 #include <mm/kheap.h>
 #include <def/errno.h>
 
@@ -37,8 +38,27 @@ static struct request* bio_to_request(struct bio *bio){
 }
 
 static void bio_endio(struct bio *bio){
-	if (bio->end_io)
-		bio->end_io(bio);
+	if (bio->end_io) bio->end_io(bio);
+}
+
+static void bio_sync_endio(struct bio *bio){
+	complete(bio->private);
+}
+
+static void blk_complete_request(struct request *rq, int status){
+	struct bio *bio;
+
+	rq->status = status;
+	bio = rq->bio_list;
+
+	while (bio) {
+		bio->status = status;
+		bio_endio(bio);
+		bio = bio->next;
+	}
+
+	blk_run_queue(rq->q);
+	kfree(rq);
 }
 
 void blk_run_queue(struct request_queue *q){
@@ -72,19 +92,17 @@ int blk_submit_bio(struct blkdev *bdev, struct bio *bio){
 	return SUCCESS;
 }
 
-void blk_complete_request(struct request *rq, int status){
-	struct bio *bio;
+int blk_submit_bio_wait(struct blkdev *bdev, struct bio *bio){
+	struct completion done;
+	init_completion(&done);
 
-	rq->status = status;
-	bio = rq->bio_list;
+	bio->private = &done;
+	bio->end_io = bio_sync_endio;
 
-	while (bio) {
-		bio->status = status;
-		bio_endio(bio);
-		bio = bio->next;
-	}
+	int ret = blk_submit_bio(bdev, bio);
+	if (ret < 0)
+		return ret;
 
-	struct request_queue* q = rq->q;
-	kfree(rq);
-	blk_run_queue(q);
+	wait_for_completion(&done);
+	return bio->status;
 }
