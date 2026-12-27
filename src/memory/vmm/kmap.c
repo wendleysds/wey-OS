@@ -12,6 +12,8 @@
 extern struct paging_ctx kernel_ctx;
 
 static struct page *kmap_page_slots[KMAP_SLOT_COUNT];
+static unsigned int kmap_refs[KMAP_SLOT_COUNT];
+
 static spinlock_t kmap_lock;
 static size_t kmap_slot_hint;
 
@@ -59,12 +61,14 @@ void *kmap(struct page *page) {
 
     spin_lock(&kmap_lock);
 
-    if (kmap_find_page(page) >= 0) {
+    intptr_t slot = kmap_find_page(page);
+    if (slot >= 0) {
+        kmap_refs[slot]++;
         spin_unlock(&kmap_lock);
-        return NULL;
+        return (void*)kmap_slot_to_address(slot);
     }
 
-    intptr_t slot = kmap_find_free_slot();
+    slot = kmap_find_free_slot();
 
     if (slot < 0) {
         spin_unlock(&kmap_lock);
@@ -88,7 +92,7 @@ void *kmap(struct page *page) {
     }
 
     kmap_page_slots[slot] = page;
-    page->private = (void*)vaddr;
+    kmap_refs[slot] = 1;
 
     spin_unlock(&kmap_lock);
 
@@ -104,6 +108,11 @@ void kunmap(struct page *page) {
     intptr_t slot = kmap_find_page(page);
 
     if (slot < 0) {
+        spin_unlock(&kmap_lock);
+        return;
+    }
+
+    if (--kmap_refs[slot] > 0) {
         spin_unlock(&kmap_lock);
         return;
     }
