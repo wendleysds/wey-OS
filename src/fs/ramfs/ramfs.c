@@ -91,6 +91,8 @@ struct dentry* ramfs_mount(const struct file_system_type* self, const char* sour
 	struct dentry *root = d_make_root(root_inode);
 	if (!root) {
 		inode_destroy(root_inode);
+		kfree(rsb);
+		super_destroy(sb);
 		return ERR_PTR(-ENOMEM);
 	}
 
