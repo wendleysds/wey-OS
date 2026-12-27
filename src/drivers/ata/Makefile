@@ -1,1 +1,1 @@
-obj-y += common/ ide/
+subdir-y += common/ ide/ ahci/
