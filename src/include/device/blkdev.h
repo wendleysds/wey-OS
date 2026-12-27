@@ -17,11 +17,23 @@ struct bio;
 
 typedef void (bio_end_io_t) (struct bio*);
 
+struct bio_vec {
+	struct page *page;
+	unsigned int offset;
+	unsigned int len;
+};
+
 struct bio {
 	sector_t sector;
-	struct blkdev* bdev;
+	struct blkdev *bdev;
+
 	unsigned int nr_sectors;
-	void *buffer;
+
+	unsigned int nr_vecs;
+	unsigned int vec_idx;
+
+	struct bio_vec *vecs;
+
 	void *private;
 
 	int status;

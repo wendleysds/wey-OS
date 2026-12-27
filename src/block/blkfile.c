@@ -4,35 +4,17 @@
 #include <lib/div64.h>
 #include <def/errno.h>
 
-struct sync_wait { volatile int done; };
-
-static void blk_sync_endio(struct bio *bio){
-	((struct sync_wait*)bio->private)->done = 1;
-}
-
 static int blk_rw_sectors(struct blkdev *bdev, sector_t sector, size_t nr_sectors, void *buf, int op){
 	if (!nr_sectors) return 0;
 
-	struct sync_wait wait = {0};
-	struct bio bio = {
-		.sector     = bdev->start_sector + sector,
-		.nr_sectors = nr_sectors,
-		.buffer     = buf,
-		.op         = op,
-		.bdev       = bdev,
-		.private    = &wait,
-		.end_io     = blk_sync_endio,
-	};
-
-	int ret = blk_submit_bio(bdev, &bio);
-	if (ret < 0)
-		return ret;
-
-	while (!wait.done){
-		schedule();
+	switch (op) {
+		case BLK_READ:
+			return blk_read(bdev, sector, nr_sectors, buf);
+		case BLK_WRITE:
+			return blk_write(bdev, sector, nr_sectors, buf);
+		default:
+			return -ENOTSUP;
 	}
-
-	return bio.status;
 }
 
 static int blk_rw_sector(struct blkdev *bdev, sector_t sector, void *buf, int op){
