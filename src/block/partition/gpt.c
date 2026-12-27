@@ -179,7 +179,7 @@ int __parse_gpt_partitions(struct gendisk *disk, uint8_t *sec1){
     if (!part_entries)
         return -ENOMEM;
 
-    res = __block_read(
+    res = blk_read(
         disk->bdev,
         header->partEntryStartingLBA,
         nr_sectors,

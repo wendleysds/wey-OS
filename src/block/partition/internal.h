@@ -91,7 +91,6 @@ typedef enum {
 
 int __parse_gpt_partitions(struct gendisk *disk, uint8_t *sec1);
 int __parse_mbr_partitions(struct gendisk *disk, uint8_t *sec1);
-int __block_read(struct blkdev* dev, sector_t sector, size_t nr_sectors, void* buffer);
 int __blk_add_disk_partition(struct gendisk *disk, uint32_t index, uint64_t start_lba, uint64_t nr_sectors);
 
 #endif /* __PARTITIONS_INTERNAL_H__ */

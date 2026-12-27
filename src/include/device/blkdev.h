@@ -111,9 +111,12 @@ struct gendisk* gendisk_alloc();
 
 struct blkdev* blk_lookup(unsigned int major, unsigned int minor);
 int blk_submit_bio(struct blkdev *bdev, struct bio *bio);
-void blk_run_queue(struct request_queue *q);
+int blk_submit_bio_wait(struct blkdev *bdev, struct bio *bio);
 
+void blk_run_queue(struct request_queue *q);
 int blk_scan_partitions(struct gendisk* disk);
-void blk_complete_request(struct request *rq, int status);
+
+int blk_read(struct blkdev *bdev, sector_t sector, unsigned int nr, void *buf);
+int blk_write(struct blkdev *bdev, sector_t sector, unsigned int nr, const void *buf);
 
 #endif

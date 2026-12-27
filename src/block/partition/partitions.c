@@ -11,54 +11,6 @@
 
 #include "internal.h"
 
-struct sync_wait {
-	volatile int done;
-};
-
-static void scan_endio(struct bio *bio){
-	struct sync_wait *wait = bio->private;
-	wait->done = 1;
-}
-
-int __block_read(struct blkdev* dev, sector_t sector, size_t nr_sectors, void* buffer){
-	if (!nr_sectors || !buffer)
-		return -EINVAL;
-
-	if (sector >= dev->nr_sectors)
-		return -ERANGE;
-
-	if (nr_sectors > dev->nr_sectors - sector)
-		return -EINVAL;
-
-	struct bio* bio = kzalloc(sizeof(struct bio));
-	if(!bio) return -ENOMEM;
-	memset(bio, 0x0, sizeof(struct bio));
-
-	struct sync_wait wait = {0};
-
-	bio->sector = sector + dev->start_sector;
-	bio->nr_sectors = nr_sectors;
-	bio->buffer = buffer;
-	bio->op = BLK_READ;
-	bio->end_io = scan_endio;
-	bio->private = &wait;
-	bio->next = NULL;
-
-	int res = blk_submit_bio(dev, bio);
-	if (res < 0) {
-		goto out;
-	}
-
-	while (!wait.done)
-		asm volatile ("hlt");
-
-	res = bio->status;
-
-out:
-	kfree(bio);
-	return res;
-}
-
 int __blk_add_disk_partition(struct gendisk *disk, uint32_t index, uint64_t start_lba, uint64_t nr_sectors) {
 	if (!nr_sectors)
 		return -EINVAL;
@@ -158,7 +110,7 @@ int blk_scan_partitions(struct gendisk *disk) {
 		return -ENOMEM;
 	}
 
-	int res = __block_read(disk->bdev, 0, 2, buffer);
+	int res = blk_read(disk->bdev, 0, 2, buffer);
 	if (res < 0) {
 		goto out;
 	}
