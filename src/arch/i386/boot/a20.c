@@ -2,17 +2,19 @@
 #include <def/errno.h>
 #include <io/ports.h>
 
-#define TRIES 32
+#define LOOP_TRIES       255
+#define TEST_ADDR        0x200
+#define TRIES_TEST_SHORT 32
+#define TRIES_TEST_LONG  2097152
 
 #define TRIES_8042  0xFFFF
-#define MAX_8042_FF 0x20
+#define MAX_8042_FF 32
 
-static int alery_enabled(){
-	uint8_t port_a = inb_p(0x92);
-	return (port_a & 0x02);
+static inline void io_delay(void){
+	inb(0x80);
 }
 
-static int have_8042(void)
+static int empty_8042(void)
 {
 	uint8_t status;
 	int loops = TRIES_8042;
@@ -22,67 +24,107 @@ static int have_8042(void)
 		status = inb_p(0x64);
 		if (status == 0xFF) {
 			if (!--ffs)
-				return -ENOENT;
+				return 1; // Assume no KBC present
 		}
+
 		if (status & 1) {
 			inb_p(0x60);
 		} else if (!(status & 2)) {
-			return SUCCESS;
+			return 0;
 		}
 	}
 
-	return -ENOENT;
+	return 1;
 }
 
-static void from_bios(){
+static int memory_wrap_test(int loops)
+{
+	int ok = 0;
+	int saved, ctr;
+
+	set_fs(0x0000);
+	set_gs(0xffff);
+
+	saved = ctr = rdfs32(TEST_ADDR);
+
+	while (loops--) {
+		wrfs32(++ctr, TEST_ADDR);
+
+		io_delay();
+		ok = rdgs32(TEST_ADDR+0x10) ^ ctr;
+		if (ok)
+			break;
+	}
+
+	wrfs32(saved, TEST_ADDR);
+	return ok;
+}
+
+static int memory_test_short(void)
+{
+	return memory_wrap_test(TRIES_TEST_SHORT);
+}
+
+static int memory_test_long(void)
+{
+	return memory_wrap_test(TRIES_TEST_LONG);
+}
+
+static void from_bios(void){
 	struct biosregs ireg;
+
 	initregs(&ireg);
 	ireg.ax = 0x2401;
 	intcall(0x15, &ireg, NULL);
 }
 
-static void from_kbd_controller(){
-	have_8042();
+static void from_kbd_controller(void){
+	empty_8042();
 
 	outb(0xd1, 0x64); // Write command
-	have_8042();
+	empty_8042();
 
 	outb(0xdf, 0x60); // a20
-	have_8042();
+	empty_8042();
 
 	outb(0xff, 0x64); // NULL command
-	have_8042();
+	empty_8042();
 }
 
-static void from_port(){
+static void from_port(void){
 	uint8_t port_a = inb(0x92);
 	port_a |= 0x02;
 	port_a &= ~0x01; // disable reset
 	outb(port_a, 0x92);
 }
 
-int enable_a20(){
-	if(alery_enabled()){
-		return SUCCESS;
-	}
+int enable_a20(void){
+	int loops = LOOP_TRIES;
+    int kbc_err;
 
-	int c = TRIES;
-	while(c--){
-		from_port();
-		if(alery_enabled()){
-			return SUCCESS;
+	while(loops--){
+		if (memory_test_short()){
+		    return SUCCESS;
 		}
-		
+
 		from_bios();
-		if(alery_enabled()){
+		if(memory_test_short()){
 			return SUCCESS;
 		}
 
-		from_kbd_controller();
-		if(alery_enabled()){
-			return SUCCESS;
-		}
+		kbc_err = empty_8042();
+
+		if(!kbc_err){
+			from_kbd_controller();
+			if(memory_test_long()){
+				return SUCCESS;
+			}
+		}	
+		
+		from_port();
+		if (memory_test_long())
+		    return 0;
 	}
 
-	return 1;
+	return -EIO;
 }

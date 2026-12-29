@@ -62,24 +62,47 @@ static inline uint16_t ds(void){
 	return seg;
 }
 
-static inline uint16_t fs(void){
-	uint16_t seg;
-	asm volatile("movw %%fs,%0" : "=rm" (seg));
-	return seg;
-}
-
 static inline uint16_t gs(void){
 	uint16_t seg;
 	asm volatile("movw %%gs,%0" : "=rm" (seg));
 	return seg;
 }
+static inline void set_gs(uint16_t seg) {
+	asm volatile("movw %0, %%gs" : : "rm" (seg));
+}
+static inline uint8_t rdgs8(uint32_t addr_fs) {
+	uint8_t val;
+	asm volatile("movb %%gs:(%1), %0" : "=q" (val) : "r" (addr_fs));
+	return val;
+}
+static inline uint16_t rdgs16(uint32_t addr_fs) {
+	uint16_t val;
+	asm volatile("movw %%gs:(%1), %0" : "=r" (val) : "r" (addr_fs));
+	return val;
+}
+static inline uint32_t rdgs32(uint32_t addr_fs) {
+	uint32_t val;
+	asm volatile("movl %%gs:(%1), %0" : "=r" (val) : "r" (addr_fs));
+	return val;
+}
+static inline void wrgs8(uint8_t val, uint32_t addr_fs) {
+	asm volatile("movb %0, %%gs:(%1)" : : "q" (val), "r" (addr_fs) : "memory");
+}
+static inline void wrgs16(uint16_t val, uint32_t addr_fs) {
+	asm volatile("movw %0, %%gs:(%1)" : : "r" (val), "r" (addr_fs) : "memory");
+}
+static inline void wrgs32(uint32_t val, uint32_t addr_fs) {
+	asm volatile("movl %0, %%gs:(%1)" : : "r" (val), "r" (addr_fs) : "memory");
+}
 
-// helper to access the whole memory
-
+static inline uint16_t fs(void){
+	uint16_t seg;
+	asm volatile("movw %%fs,%0" : "=rm" (seg));
+	return seg;
+}
 static inline void set_fs(uint16_t seg) {
 	asm volatile("movw %0, %%fs" : : "rm" (seg));
 }
-
 static inline uint8_t rdfs8(uint32_t addr_fs) {
 	uint8_t val;
 	asm volatile("movb %%fs:(%1), %0" : "=q" (val) : "r" (addr_fs));
