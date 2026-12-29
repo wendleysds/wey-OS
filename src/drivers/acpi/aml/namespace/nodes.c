@@ -104,6 +104,15 @@ aml_node_t *aml_namespace_create_node(const char *name) {
 	return node;
 }
 
+static aml_node_t *aml_unwrap_alias(aml_node_t *node) {
+    int depth = 0;
+    while (node && node->object.type == AML_OBJ_TYPE_ALIAS && depth < 16) {
+        node = node->object.alias.target;
+        depth++;
+    }
+    return node;
+}
+
 aml_node_t *aml_namespace_find_child(aml_node_t *parent, const char *segment) {
 	if (!parent || !segment) return NULL;
 
@@ -160,7 +169,7 @@ aml_node_t *aml_namespace_lookup(aml_node_t *scope, const char *path) {
 		while (search) {
 			aml_node_t *found = aml_namespace_find_child(search, seg);
 			if (found) {
-				return found;
+				return aml_unwrap_alias(found);
 			}
 			search = search->parent;
 		}
@@ -175,5 +184,5 @@ aml_node_t *aml_namespace_lookup(aml_node_t *scope, const char *path) {
 		}
 	}
 
-	return curr;
+	return aml_unwrap_alias(curr);
 }

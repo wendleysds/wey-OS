@@ -56,6 +56,36 @@ static aml_node_t *aml_namespace_get_or_create(aml_node_t *scope, const char *pa
 	return curr;
 }
 
+static bool aml_parse_alias(aml_stream_t *s, aml_node_t *scope) {
+    char source_path[ACPI_NODE_NAME_MAX] = {0};
+    char alias_path[ACPI_NODE_NAME_MAX] = {0};
+
+    if (!aml_parse_name_string(s, source_path, sizeof(source_path))) {
+        return false;
+    }
+    if (!aml_parse_name_string(s, alias_path, sizeof(alias_path))) {
+        return false;
+    }
+
+    aml_node_t *target = aml_namespace_lookup(scope, source_path);
+    if (!target) {
+        aml_debug("alias: target not found: %s -> %s\n",
+			source_path,
+			alias_path
+		);
+        return false;
+    }
+
+    aml_node_t *alias_node = aml_namespace_get_or_create(scope, alias_path);
+    if (!alias_node) {
+        return false;
+    }
+
+    alias_node->object.type = AML_OBJ_TYPE_ALIAS;
+    alias_node->object.alias.target = target;
+    return true;
+}
+
 int aml_namespace_parse_scope(aml_node_t *scope, const uint8_t *aml, size_t length) {
 	aml_stream_t stream = { .curr = aml, .end = aml + length, .start = aml };
 	aml_stream_t *s = &stream;
@@ -127,12 +157,14 @@ int aml_namespace_parse_scope(aml_node_t *scope, const uint8_t *aml, size_t leng
 				}
 				break;
 			case MutexOp: {
-				result = aml_parse_name_string(s, NULL, 0);
-				if (!result) break;
-				result = aml_stream_consume_u8(s, NULL);
-			}
-			break;
-
+					result = aml_parse_name_string(s, NULL, 0);
+					if (!result) break;
+					result = aml_stream_consume_u8(s, NULL);
+				}
+				break;
+			case AliasOp:
+				result = aml_parse_alias(s, scope); 
+				break;
 			case FieldOp: {
 				aml_node_t *fields = NULL;
 				result = aml_namespace_parse_field(s, scope, &fields);

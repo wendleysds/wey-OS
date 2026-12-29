@@ -176,9 +176,9 @@ static __init int acpi_init(void){
 		pr_err("ACPI: failed to parse tables %d\n", last_err);
 	}
 
-	if((last_err = acpi_enable()) != 0){
+	/*if((last_err = acpi_enable()) != 0){
 		pr_err("ACPI: failed to enable ACPI %d\n", last_err);
-	}
+	}*/
 
 	return last_err;
 }

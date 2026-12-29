@@ -20,6 +20,7 @@ typedef enum {
 	AML_OBJ_TYPE_REGION,
 	AML_OBJ_TYPE_FIELD,
 	AML_OBJ_TYPE_BUFFER_FIELD,
+	AML_OBJ_TYPE_ALIAS,
 } aml_object_type_t;
 
 typedef enum {
@@ -98,6 +99,9 @@ typedef struct aml_object {
 			uint32_t bit_offset;
 			uint32_t bit_length;
 		} buffer_field;
+		struct {
+    		struct aml_node *target;
+		} alias;
 	};
 } aml_object_t;
 
