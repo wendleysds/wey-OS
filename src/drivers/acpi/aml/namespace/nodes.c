@@ -1,7 +1,7 @@
+#include <kernel/acpi/types.h>
 #include <lib/string.h>
 #include <mm/kheap.h>
 
-#include "../internal/types.h"
 #include "../internal/helpers.h"
 
 aml_node_t *aml_namespace_root_node = NULL;
@@ -35,6 +35,11 @@ void aml_clean_object_contents(aml_object_t *obj) {
 				cur = next;
 			}
 			break;
+
+		case AML_OBJ_TYPE_BUFFER: {
+			kfree(obj->buffer.data);
+			break;
+		}
 
 		default:
 			break;
