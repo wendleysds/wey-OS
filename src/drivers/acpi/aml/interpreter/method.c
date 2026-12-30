@@ -46,6 +46,45 @@ void aml_ctx_cleanup(aml_exec_ctx_t *ctx) {
     }
 }
 
+static bool aml_clone_object(const aml_object_t *src, aml_object_t *dst) {
+    if (!src || !dst) return false;
+    *dst = *src;
+
+    switch (src->type) {
+        case AML_OBJ_TYPE_BUFFER:
+            if (src->buffer.length > 0 && src->buffer.data) {
+                uint8_t *copy = (uint8_t *)kmalloc(src->buffer.length);
+                if (!copy) {
+                    dst->buffer.data = NULL;
+                    dst->buffer.length = 0;
+                    return false;
+                }
+                memcpy(copy, src->buffer.data, src->buffer.length);
+                dst->buffer.data = copy;
+            } else {
+                dst->buffer.data = NULL;
+                dst->buffer.length = 0;
+            }
+            return true;
+
+        case AML_OBJ_TYPE_STRING:
+            if (src->string) {
+                size_t len = strlen(src->string);
+                char *copy = (char *)kmalloc(len + 1);
+                if (!copy) {
+                    dst->string = NULL;
+                    return false;
+                }
+                memcpy(copy, src->string, len + 1);
+                dst->string = copy;
+            }
+            return true;
+
+        default:
+            return true;
+    }
+}
+
 bool aml_eval_method(aml_node_t *method_node, aml_object_t *args, uint8_t arg_count, aml_object_t *out_result) {
     if (!method_node || method_node->object.type != AML_OBJ_TYPE_METHOD) {
         aml_debug("method: Invalid method node\n");
@@ -64,7 +103,9 @@ bool aml_eval_method(aml_node_t *method_node, aml_object_t *args, uint8_t arg_co
 
     bool ok = aml_exec_block(&ctx, &ctx.stream);
     if (ok && out_result) {
-        *out_result = ctx.return_value;
+        if (!aml_clone_object(&ctx.return_value, out_result)) {
+            ok = false;
+        }
     } else {
         aml_clean_object_contents(&ctx.return_value);
     }

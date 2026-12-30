@@ -12,6 +12,7 @@
 #include <def/errno.h>
 
 #include "aml/internal/parser.h"
+#include "aml/internal/namespace.h"
 #include "aml/internal/interpreter.h"
 
 static const struct acpi_device_id *acpi_match_id(
@@ -58,6 +59,7 @@ static void acpi_device_parse_crs(aml_node_t *node){
                 if (!aml_parse_crs_buffer(&s, &node->object)) {
                     pr_err("ACPI: %s: Failed to parse dynamic CRS\n", node->name);
                 }
+                aml_clean_object_contents(&res);
             }else{
                 pr_err("ACPI: %s: Failed to evaluate method CRS\n", node->name);
             }
