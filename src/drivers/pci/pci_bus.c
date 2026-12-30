@@ -151,8 +151,8 @@ static void pci_parse_header_bridge(struct pci_device* dev){
 
 	// Dword 4 (Offset 0x30): I/O Limit [31:16], I/O Base [15:0]
 	uint32_t dw4 = pci_read32(dev, 0x30);
-	header->io_limit_upper_16_bits = (uint16_t)(dw4 & 0xFFFF);
-	header->io_base_upper_16_bits = (uint16_t)((dw4 >> 16) & 0xFFFF);
+	header->io_base_upper_16_bits  = (uint16_t)(dw4 & 0xFFFF);
+	header->io_limit_upper_16_bits = (uint16_t)((dw4 >> 16) & 0xFFFF);
 
 	// Dword 5 (Offset 0x34): Reserved [31:8], Capabilities Pointer [7:0]
 	uint32_t dw5 = pci_read32(dev, 0x34);
@@ -181,10 +181,10 @@ static void pci_parse_header_cardbus(struct pci_device* dev){
 
 	// Dword 2 (Offset 0x18): Latency Timer [31:24], Subordinate Bus Number [23:16], Bus Number [15:8], PCI Bus Number [7:0]
 	uint32_t dw2 = pci_read32(dev, 0x18);
-	header->cardbus_latency_timer = (uint8_t)(dw2 & 0xFF);
-	header->subordinate_bus_number = (uint8_t)((dw2 >> 8) & 0xFF);
-	header->cardbus_bus_number = (uint8_t)((dw2 >> 16) & 0xFF);
-	header->pci_bus_number = (uint8_t)((dw2 >> 24) & 0xFF);
+	header->pci_bus_number         = (uint8_t)(dw2 & 0xFF);
+	header->cardbus_bus_number     = (uint8_t)((dw2 >> 8) & 0xFF);
+	header->subordinate_bus_number = (uint8_t)((dw2 >> 16) & 0xFF);
+	header->cardbus_latency_timer  = (uint8_t)((dw2 >> 24) & 0xFF);
 
 	header->memory[0].base_address = pci_read32(dev, PCI_CONFIG_CARDBUS_MEMORY_BASE0);
 	header->memory[0].limit = pci_read32(dev, PCI_CONFIG_CARDBUS_MEMORY_LIMIT0);
@@ -206,20 +206,21 @@ static void pci_parse_header_cardbus(struct pci_device* dev){
 
 	// Dword 4 (Offset 0x40): Subsystem Vendor ID [31:16] Subsystem Device ID [15:0], 
 	uint32_t dw4 = pci_read32(dev, 0x40);
-	header->subsystem_vendor_id = (uint16_t)((dw4 >> 16) & 0xFFFF);
-	header->subsystem_device_id = (uint16_t)(dw4 & 0xFFFF);
+	header->subsystem_vendor_id = (uint16_t)(dw4 & 0xFFFF);
+	header->subsystem_device_id = (uint16_t)((dw4 >> 16) & 0xFFFF);
 
 	header->pc_card_legacy_mode_base_address_16bit = pci_read32(dev, PCI_CONFIG_CARDBUS_PC_CARD_LEGACY_MODE_BASE_ADDRESS);
 }
 
-static int pci_parse_capabilities(struct pci_device* dev){
-	if(!BIT_CHECK(dev->status, PCI_STATUS_CAP_LIST)){
+static int pci_parse_capabilities(struct pci_device* dev) {
+	if (!BIT_CHECK(dev->status, PCI_STATUS_CAP_LIST)) {
 		return 0;
 	}
 
 	uint8_t capabilities_ptr;
+	uint8_t min_offset = 0x40;
 
-	switch (dev->header_type) {
+	switch (dev->header_type & 0x7F) {
 		case PCI_HEADER_TYPE_NORMAL:
 			capabilities_ptr = dev->header.general.capabilities_pointer;
 			break;
@@ -227,33 +228,42 @@ static int pci_parse_capabilities(struct pci_device* dev){
 			capabilities_ptr = dev->header.bridge.capabilities_pointer;
 			break;
 		case PCI_HEADER_TYPE_CARDBUS:
-			return 0; // Not supported
+			capabilities_ptr = dev->header.cardbus.offset_of_capabilities_list; // Offset 0x14
+			min_offset = 0x48;
+			break;
 		default:
 			return -EINVAL;
 	}
 
 	capabilities_ptr &= ~3;
+	int max_caps = 48;
 
-	while(capabilities_ptr && capabilities_ptr != 0xFF){
+	while (capabilities_ptr >= min_offset && max_caps--) {
 		uint8_t cap_id = pci_read8(dev, capabilities_ptr);
+		if (cap_id == 0xFF) {
+			break;
+		}
+
 		uint8_t next_cap = pci_read8(dev, capabilities_ptr + 1);
 
 		struct pci_capability* cap = (struct pci_capability*)kmalloc(sizeof(struct pci_capability));
-		if(!cap){
-			struct pci_capability* cap_next;
-			list_for_each_entry_safe(cap, cap_next, &dev->capabilities, node){
-				list_remove(&cap->node);
-				kfree(cap);
+		if (!cap) {
+			struct pci_capability *pos, *tmp;
+			list_for_each_entry_safe(pos, tmp, &dev->capabilities, node) {
+				list_remove(&pos->node);
+				kfree(pos);
 			}
-
 			return -ENOMEM;
 		}
 
 		INIT_LIST_HEAD(&cap->node);
-
 		cap->id = cap_id;
-		list_add(&cap->node, &dev->capabilities);
+		cap->offset = capabilities_ptr;
+		list_add_tail(&cap->node, &dev->capabilities);
 
+		if (next_cap == 0xFF) {
+			break;
+		}
 		capabilities_ptr = next_cap & ~3;
 	}
 
