@@ -1,1 +1,1 @@
-obj-y += acpi.o acpi_helpers.o acpi_bus.o tables/ aml/
+obj-y += acpi.o acpi_hal.o acpi_helpers.o acpi_bus.o tables/ aml/

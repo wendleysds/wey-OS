@@ -164,8 +164,12 @@ static __init int acpi_parse_tables(void) {
 	return 0;
 }
 
+extern void acpi_set_default_ops();
+
 static __init int acpi_init(void){
 	if(!acpi_rsdp) return 0;
+
+	acpi_set_default_ops();
 
 	int last_err = 0;
 	if((last_err = acpi_load_all_tables()) != 0){
@@ -176,6 +180,7 @@ static __init int acpi_init(void){
 		pr_err("ACPI: failed to parse tables %d\n", last_err);
 	}
 
+	// ACPI events are not handled yet, enable if needed later
 	/*if((last_err = acpi_enable()) != 0){
 		pr_err("ACPI: failed to enable ACPI %d\n", last_err);
 	}*/

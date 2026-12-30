@@ -449,6 +449,13 @@ void pci_write8(struct pci_device *dev, uint16_t offset, uint8_t value);
 void pci_write16(struct pci_device *dev, uint16_t offset, uint16_t value);
 void pci_write32(struct pci_device *dev, uint16_t offset, uint32_t value);
 
+uint32_t pci_raw_read32(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset);
+uint16_t pci_raw_read16(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset);
+uint8_t pci_raw_read8(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset);
+
+void pci_raw_write32(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint32_t value);
+void pci_raw_write16(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint16_t value);
+void pci_raw_write8(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint8_t value);
 
 /*
 * Device management
