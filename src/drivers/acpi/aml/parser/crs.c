@@ -29,6 +29,10 @@ bool aml_parse_crs_buffer(aml_stream_t *s, aml_object_t *obj) {
 		if ((tag & 0x80) == 0) {
 			uint8_t item_type = (tag >> 3) & 0x0F;
 			uint8_t item_len = tag & 0x07;
+			if (!aml_stream_has_bytes(s, item_len)) {
+				break;
+			}
+
 			if (item_type == 0x04 && item_len >= 2) {
 				acpi_resource_t *res = kzalloc(sizeof(*res));
 				if (res) {
@@ -86,13 +90,13 @@ bool aml_parse_crs_buffer(aml_stream_t *s, aml_object_t *obj) {
 				if (res) {
 					if (ptr[0] == 1) {
 						res->type = ACPI_RESOURCE_TYPE_IO;
-						res->io.base = aml_read_u16(ptr + 6);
-						res->io.length = aml_read_u16(ptr + 12);
+						res->io.base = aml_read_u16(ptr + 5);
+						res->io.length = aml_read_u16(ptr + 11);
 						res->io.alignment = 1;
 					} else {
 						res->type = ACPI_RESOURCE_TYPE_MMIO;
-						res->mmio.base = aml_read_u16(ptr + 6);
-						res->mmio.length = aml_read_u16(ptr + 12);
+						res->mmio.base = aml_read_u16(ptr + 5);
+						res->mmio.length = aml_read_u16(ptr + 11);
 						res->mmio.writeable = true;
 					}
 					add_device_resource(obj, res);
@@ -102,13 +106,13 @@ bool aml_parse_crs_buffer(aml_stream_t *s, aml_object_t *obj) {
 				if (res) {
 					if (ptr[0] == 1) {
 						res->type = ACPI_RESOURCE_TYPE_IO;
-						res->io.base = (uint16_t)aml_read_u32(ptr + 10);
-						res->io.length = (uint16_t)aml_read_u32(ptr + 22);
+						res->io.base = (uint16_t)aml_read_u32(ptr + 7);
+						res->io.length = (uint16_t)aml_read_u32(ptr + 19);
 						res->io.alignment = 1;
 					} else {
 						res->type = ACPI_RESOURCE_TYPE_MMIO;
-						res->mmio.base = aml_read_u32(ptr + 10);
-						res->mmio.length = aml_read_u32(ptr + 22);
+						res->mmio.base = aml_read_u32(ptr + 7);
+						res->mmio.length = aml_read_u32(ptr + 19);
 						res->mmio.writeable = true;
 					}
 					add_device_resource(obj, res);
@@ -118,13 +122,13 @@ bool aml_parse_crs_buffer(aml_stream_t *s, aml_object_t *obj) {
 				if (res) {
 					if (ptr[0] == 1) {
 						res->type = ACPI_RESOURCE_TYPE_IO;
-						res->io.base = (uint16_t)aml_read_u64(ptr + 14);
-						res->io.length = (uint16_t)aml_read_u64(ptr + 38);
+						res->io.base = (uint16_t)aml_read_u64(ptr + 11);
+						res->io.length = (uint16_t)aml_read_u64(ptr + 35);
 						res->io.alignment = 1;
 					} else {
 						res->type = ACPI_RESOURCE_TYPE_MMIO;
-						res->mmio.base = aml_read_u64(ptr + 14);
-						res->mmio.length = aml_read_u64(ptr + 38);
+						res->mmio.base = aml_read_u64(ptr + 11);
+						res->mmio.length = aml_read_u64(ptr + 35);
 						res->mmio.writeable = true;
 					}
 					add_device_resource(obj, res);
