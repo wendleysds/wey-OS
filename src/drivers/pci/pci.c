@@ -33,12 +33,6 @@
 
 static LIST_HEAD(pci_busses);
 
-extern const struct pci_config_ops pci_config_ops_m1;
-extern const struct pci_config_ops pci_config_ops_m2;
-extern const struct pci_config_ops pci_config_ops_ecam;
-
-const struct pci_config_ops *pci_config_ops = NULL;
-
 struct bus_type pci_bus_type = {
 	.name = "pci",
 	.match = pci_driver_match,
@@ -85,11 +79,7 @@ int pci_register_driver(struct pci_driver *driver){
 }
 
 static __init int pci_init(void){
-	// Check from the firmware the pci config mechanism
-	// For now we just assume mechanism #1 (Ports)
-	pci_set_config_ops(&pci_config_ops_m1);
-
-	struct pci_bus *root = pci_alloc_bus(pci_config_ops);
+	struct pci_bus *root = pci_alloc_bus(&pci_config_ops);
 	if (!root)
 		return -ENOMEM;
 
