@@ -10,8 +10,8 @@
 
 
 /*
-* PCI configuration space
-*/
+ * PCI configuration space
+ */
 
 #define PCI_CONFIG_VENDOR_ID        0x00
 #define PCI_CONFIG_DEVICE_ID        0x02
@@ -97,8 +97,8 @@
 #define PCI_CONFIG_CARDBUS_PC_CARD_LEGACY_MODE_BASE_ADDRESS 0x44
 
 /*
-* PCI command register
-*/
+ * PCI command register
+ */
 
 #define PCI_COMMAND_IO              BIT(0)
 #define PCI_COMMAND_MEMORY          BIT(1)
@@ -112,10 +112,9 @@
 #define PCI_COMMAND_FAST_BACK       BIT(9)
 #define PCI_COMMAND_INTX_DISABLE    BIT(10)
 
-
 /*
-* PCI status register
-*/
+ * PCI status register
+ */
 
 #define PCI_STATUS_INTERRUPT         BIT(3)
 #define PCI_STATUS_CAP_LIST          BIT(4)
@@ -129,10 +128,9 @@
 #define PCI_STATUS_SIG_SYSTEM_ERROR  BIT(14)
 #define PCI_STATUS_DETECTED_PARITY   BIT(15)
 
-
 /*
-* PCI header types
-*/
+ * PCI header types
+ */
 
 #define PCI_HEADER_TYPE_NORMAL       0x00
 #define PCI_HEADER_TYPE_BRIDGE       0x01
@@ -142,8 +140,8 @@
 #define PCI_HEADER_MULTIFUNCTION     0x80
 
 /*
-* PCI Classes
-*/		
+ * PCI Classes
+ */		
 
 #define PCI_CLASS_CODE_UNCLASSIFIED                   0x00
 #define PCI_CLASS_CODE_MASS_STORAGE_CONTROLLER        0x01
@@ -168,6 +166,29 @@
 #define PCI_CLASS_CODE_COPROCESSOR                    0x40
 #define PCI_CLASS_CODE_UNASSIGNED                     0xFF
 
+/*
+ * Capabilities IDS
+ */
+
+#define PCI_CAP_ID_PM             0x01
+#define PCI_CAP_ID_AGP            0x02
+#define PCI_CAP_ID_VPD            0x03
+#define PCI_CAP_ID_SLOT           0x04
+#define PCI_CAP_ID_MSI            0x05
+#define PCI_CAP_ID_HOT_SWAP       0x06
+#define PCI_CAP_ID_PCIX           0x07
+#define PCI_CAP_ID_HT             0x08
+#define PCI_CAP_ID_VENDOR         0x09
+#define PCI_CAP_ID_DEBUG          0x0A
+#define PCI_CAP_ID_CRC            0x0B
+#define PCI_CAP_ID_SHPC           0x0C
+#define PCI_CAP_ID_SUB_VENDOR_ID  0x0D
+#define PCI_CAP_ID_AGP_8X         0x0E
+#define PCI_CAP_ID_SECURE_DEVICE  0x0F
+#define PCI_CAP_ID_PCIe           0x10
+#define PCI_CAP_ID_MSIX           0x11
+#define PCI_CAP_ID_SATA           0x12
+#define PCI_CAP_ID_AF             0x13
 
 /*
  * Matching
@@ -177,8 +198,8 @@
 #define PCI_ANY_CLASS    0xFF
 
 /*
-* PCI BAR
-*/
+ * PCI BAR
+ */
 
 #define PCI_BAR_IO_T                 0x01
 #define PCI_BAR_MEM_T                0x00
@@ -197,7 +218,6 @@ enum pci_bar_type {
     PCI_BAR_MEM64,
 };
 
-
 struct pci_bar {
     enum pci_bar_type type;
 
@@ -209,10 +229,9 @@ struct pci_bar {
     bool prefetchable;
 };
 
-
 /*
-* PCI configuration access
-*/
+ * PCI configuration access
+ */
 
 struct pci_config_ops {
     uint8_t  (*read8) (uint8_t bus, uint8_t device, uint8_t function, uint8_t offset);
@@ -224,10 +243,9 @@ struct pci_config_ops {
     void (*write32) (uint8_t bus, uint8_t device, uint8_t function, uint8_t offset, uint32_t value);
 };
 
-
 /*
-* PCI capability
-*/
+ * PCI capability
+ */
 
 struct pci_capability {
     uint8_t id;
@@ -236,10 +254,9 @@ struct pci_capability {
     struct list_head node;
 };
 
-
 /*
-* PCI device identification
-*/
+ * PCI device identification
+ */
 
 struct pci_device_id {
     uint16_t vendor;
@@ -250,10 +267,9 @@ struct pci_device_id {
     uint8_t prog_if;
 };
 
-
 /*
-* PCI bus
-*/
+ * PCI bus
+ */
 
 struct pci_bus {
     uint8_t number;
@@ -268,7 +284,6 @@ struct pci_bus {
 
     void *sysdata;
 };
-
 
 struct pci_header_general {
     struct pci_bar bars[6];
@@ -355,18 +370,18 @@ struct pci_header_cardbus {
 };
 
 /*
-* PCI device
-*
-* One pci_device represents one PCI function.
-*
-* Example:
-*
-*     00:03.0
-*     ^  ^  ^
-*     |  |  function
-*     |  device
-*     bus
-*/
+ * PCI device
+ *
+ * One pci_device represents one PCI function.
+ *
+ * Example:
+ *
+ *     00:03.0
+ *     ^  ^  ^
+ *     |  |  function
+ *     |  device
+ *     bus
+ */
 
 struct pci_device {
     struct device dev;
@@ -409,8 +424,8 @@ struct pci_device {
 };
 
 /*
-* PCI driver
-*/
+ * PCI driver
+ */
 
 struct pci_driver {
     struct device_driver driver;
@@ -418,8 +433,8 @@ struct pci_driver {
 };
 
 /*
-* PCI address helpers
-*/
+ * PCI address helpers
+ */
 
 #define PCI_DEVFN(device, function) \
     (((device) << 3) | ((function) & 0x07))
@@ -431,15 +446,15 @@ struct pci_driver {
     ((devfn) & 0x07)
 
 /*
-* Casts
-*/
+ * Casts
+ */
 
 #define to_pci_device(d)  container_of(d, struct pci_device, dev)
 #define to_pci_driver(d)  container_of(d, struct pci_driver, driver)
 
 /*
-* Configuration space access
-*/
+ * Configuration space access
+ */
 
 uint8_t pci_read8(struct pci_device *dev, uint16_t offset);
 uint16_t pci_read16(struct pci_device *dev, uint16_t offset);
@@ -458,8 +473,8 @@ void pci_raw_write16(uint8_t bus, uint8_t device, uint8_t function, uint16_t off
 void pci_raw_write8(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint8_t value);
 
 /*
-* Device management
-*/
+ * Device management
+ */
 
 int pci_register_driver(struct pci_driver *driver);
 void pci_unregister_driver(struct pci_driver *driver);
@@ -470,24 +485,22 @@ void pci_disable_device(struct pci_device *dev);
 int pci_enable_bus_master(struct pci_device *dev);
 void pci_disable_bus_master(struct pci_device *dev);
 
-
 /*
-* BAR helpers
-*/
+ * BAR helpers
+ */
 
 struct pci_bar *pci_get_bar(struct pci_device *dev, unsigned int index);
 
-
 /*
-* Capability helpers
-*/
+ * Capability helpers
+ */
 
 struct pci_capability *pci_find_capability(struct pci_device *dev, uint8_t id);
 
 
 /*
-* PCI enumeration
-*/
+ * PCI enumeration
+ */
 
 int pci_scan_bus(struct pci_bus *bus);
 

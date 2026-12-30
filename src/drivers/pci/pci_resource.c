@@ -50,3 +50,15 @@ int pci_driver_match(struct device *dev, struct device_driver *drv){
 	const struct pci_device_id *id = pci_match_id(pdev, pdrv->id_table);
 	return (id != NULL);
 }
+
+struct pci_capability *pci_find_capability(struct pci_device *dev, uint8_t id){
+    struct pci_capability *cap;
+    list_for_each_entry(cap, &dev->capabilities, node){
+        if(cap->id == id){
+            return cap;
+        }
+    }
+
+    return NULL;
+}
+
