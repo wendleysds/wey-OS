@@ -4,6 +4,8 @@
 #include "../internal/opcodes.h"
 #include "../internal/stream.h"
 #include "../internal/debug.h"
+#include "../internal/helpers.h"
+#include "../internal/io.h"
 
 static bool aml_eval_create_field(aml_exec_ctx_t *ctx, aml_stream_t *s, uint32_t bit_len) {
     aml_object_t *buf_obj = aml_resolve_target(ctx, s);
@@ -93,6 +95,75 @@ static bool aml_store_buffer_field(aml_object_t *bf, const aml_object_t *val) {
     return true;
 }
 
+static bool aml_store_field(aml_object_t *obj, const aml_object_t *val) {
+	if (!obj->field.region) {
+		aml_debug("store_field: Field %s has NULL region\n", obj->name);
+		return false;
+	}
+
+	uint64_t raw_val = 0;
+	if (!aml_parse_obj_to_u64(val, &raw_val)) {
+		aml_debug("store_field: Failed to convert value to u64 for %s\n", obj->name);
+		return false;
+	}
+
+	uint32_t bit_offset = obj->field.bit_offset;
+	uint32_t bit_length = obj->field.bit_length;
+
+	if (bit_length == 0) {
+		return true;
+	}
+	if (bit_length > 64) {
+		aml_debug("store_field: Field %s bit_length > 64 (%u)\n", obj->name, bit_length);
+		return false;
+	}
+
+	size_t width = field_access_width(obj->field.flags, bit_length);
+	uint8_t update_rule = (obj->field.flags >> 5) & 0x03;
+
+	uint64_t byte_offset = bit_offset / 8;
+	uint64_t aligned_offset = byte_offset & ~(uint64_t)(width - 1);
+	uint32_t bit_in_chunk = (uint32_t)((byte_offset - aligned_offset) * 8 + (bit_offset % 8));
+
+	uint32_t bits_written = 0;
+
+	while (bits_written < bit_length) {
+		uint32_t avail = (uint32_t)(width * 8) - bit_in_chunk;
+		uint32_t take = bit_length - bits_written;
+		if (take > avail) take = avail;
+
+		uint64_t mask = (take == 64) ? ~0ULL : ((1ULL << take) - 1ULL);
+		uint64_t shifted_mask = mask << bit_in_chunk;
+		uint64_t chunk = (raw_val >> bits_written) & mask;
+		uint64_t unit_val = 0;
+
+		if (take == width * 8) {
+			unit_val = chunk;
+		} else {
+			if (update_rule == 0) {
+				if (!aml_region_read(obj->field.region, aligned_offset, width, &unit_val)) {
+					return false;
+				}
+				unit_val = (unit_val & ~shifted_mask) | (chunk << bit_in_chunk);
+			} else if (update_rule == 1) {
+				unit_val = (~shifted_mask) | (chunk << bit_in_chunk);
+			} else {
+				unit_val = chunk << bit_in_chunk;
+			}
+		}
+
+		if (!aml_region_write(obj->field.region, aligned_offset, width, unit_val)) {
+			return false;
+		}
+
+		bits_written += take;
+		aligned_offset += width;
+		bit_in_chunk = 0;
+	}
+
+	return true;
+}
+
 static bool aml_exec_store(aml_exec_ctx_t *ctx, aml_stream_t *s) {
     aml_object_t val = {0};
     if (!aml_eval_term(ctx, s, &val)) {
@@ -118,8 +189,7 @@ static bool aml_exec_store(aml_exec_ctx_t *ctx, aml_stream_t *s) {
     }
 
     if (target->type == AML_OBJ_TYPE_FIELD) {
-        aml_debug("store: Write to Field not implemented\n");
-        return false;
+        return aml_store_field(target, &val);
     }
 
     *target = val;

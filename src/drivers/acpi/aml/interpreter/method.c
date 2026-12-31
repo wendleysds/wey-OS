@@ -80,6 +80,29 @@ static bool aml_clone_object(const aml_object_t *src, aml_object_t *dst) {
             }
             return true;
 
+        case AML_OBJ_TYPE_PACKAGE: {
+            INIT_LIST_HEAD(&dst->package.list);
+            dst->package.count = 0;
+
+            aml_object_t *elem;
+            list_for_each_entry(elem, &src->package.list, node) {
+                aml_object_t *copy = (aml_object_t *)kmalloc(sizeof(*copy));
+                if (!copy) {
+                    aml_clean_object_contents(dst);
+                    return false;
+                }
+                if (!aml_clone_object(elem, copy)) {
+                    kfree(copy);
+                    aml_clean_object_contents(dst);
+                    return false;
+                }
+                INIT_LIST_HEAD(&copy->node);
+                list_add_tail(&copy->node, &dst->package.list);
+                dst->package.count++;
+            }
+            return true;
+        }
+
         default:
             return true;
     }

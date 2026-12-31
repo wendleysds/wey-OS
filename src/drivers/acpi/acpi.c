@@ -188,4 +188,4 @@ static __init int acpi_init(void){
 	return last_err;
 }
 
-subsys_initcall(acpi_init);
+postcore_initcall(acpi_init);

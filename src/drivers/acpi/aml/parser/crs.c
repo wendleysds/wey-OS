@@ -117,6 +117,23 @@ bool aml_parse_crs_buffer(aml_stream_t *s, aml_object_t *obj) {
 					}
 					add_device_resource(obj, res);
 				}
+			} else if (item_type == 0x09 && item_len >= 6) {
+				uint8_t count = ptr[1];
+				uint32_t mask = 0;
+				for (uint8_t i = 0; i < count && (size_t)(2 + (i + 1) * 4) <= item_len; i++) {
+					uint32_t gsi = aml_read_u32(ptr + 2 + i * 4);
+					if (gsi < 32) {
+						mask |= (1U << gsi);
+					}
+				}
+				if (mask) {
+					acpi_resource_t *res = kzalloc(sizeof(*res));
+					if (res) {
+						res->type = ACPI_RESOURCE_TYPE_IRQ;
+						res->irq_mask = mask;
+						add_device_resource(obj, res);
+					}
+				}
 			} else if (item_type == 0x0A && item_len >= 43) {
 				acpi_resource_t *res = kzalloc(sizeof(*res));
 				if (res) {

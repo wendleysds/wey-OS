@@ -2,6 +2,7 @@
 #include <stdbool.h>
 
 #include <kernel/acpi/tables.h>
+#include <kernel/acpi/namespace.h>
 
 bool acpi_checksum_ok(const void *ptr, size_t len);
 int acpi_gas_to_io_region(const struct acpi_generic_address *gas, io_region_t *region);

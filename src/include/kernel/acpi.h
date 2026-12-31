@@ -8,8 +8,6 @@
 
 struct aml_node;
 
-typedef void (*visitor_fn_t)(struct aml_node*);
-
 struct rsdp_descriptor_v1 {
 	char     signature[8];
 	uint8_t  checksum;
@@ -112,11 +110,7 @@ int acpi_reboot(void);
 int acpi_shutdown(void);
 
 int acpi_load_all_tables(void);
-int acpi_load_namespace(const uint8_t *aml, size_t length);
-void acpi_unload_namespace(void);
-
 struct acpi_sdt_header *acpi_find_table(const char *signature);
-void acpi_namespace_walk(visitor_fn_t visitor);
 
 #endif
 

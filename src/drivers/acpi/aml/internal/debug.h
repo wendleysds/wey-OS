@@ -4,6 +4,8 @@
 #include <kernel/printk.h>
 #include "opcodes.h"
 
+#define CONFIG_DEBUG_AML
+
 #define AML_DEBUG_MSG_PREFIX "[AML Debug]"
 #define AML_DEBUG_BUFFER_SIZE 64
 

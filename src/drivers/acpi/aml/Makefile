@@ -1,1 +1,1 @@
-obj-y += debug.o namespace.o stream.o helpers.o hal.o parser/ namespace/ interpreter/
+obj-y += debug.o namespace.o stream.o helpers.o io.o hal.o parser/ namespace/ interpreter/

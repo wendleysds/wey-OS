@@ -8,8 +8,6 @@
 #include "../internal/namespace.h"
 #include "../internal/helpers.h"
 
-bool aml_name_next_segment(const char **p, char *out, size_t out_size);
-
 static bool aml_skip_package(aml_stream_t *s) {
 	const uint8_t *pkg_start = s->curr;
 	uint32_t pkg_len;
@@ -20,40 +18,6 @@ static bool aml_skip_package(aml_stream_t *s) {
 
 	s->curr = pkg_end;
 	return true;
-}
-
-static aml_node_t *aml_namespace_get_or_create(aml_node_t *scope, const char *path) {
-	if (!path || path[0] == '\0' || !aml_namespace_root_node) {
-		return NULL;
-	}
-
-	const char *p = path;
-	aml_node_t *curr = scope ? scope : aml_namespace_root_node;
-
-	if (*p == '\\') {
-		curr = aml_namespace_root_node;
-		p++;
-		if (*p == '\0') return aml_namespace_root_node;
-	} else if (*p == '^') {
-		while (*p == '^') {
-			curr = curr->parent ? curr->parent : aml_namespace_root_node;
-			p++;
-		}
-	}
-
-	char seg[ACPI_NODE_NAME_MAX];
-	while (aml_name_next_segment(&p, seg, sizeof(seg))) {
-		aml_node_t *next = aml_namespace_find_child(curr, seg);
-		if (!next) {
-			next = aml_namespace_create_node(seg);
-			if (!next) return NULL;
-			next->object.type = AML_OBJ_TYPE_SCOPE;
-			aml_namespace_insert_node(next, curr);
-		}
-		curr = next;
-	}
-
-	return curr;
 }
 
 static bool aml_parse_alias(aml_stream_t *s, aml_node_t *scope) {

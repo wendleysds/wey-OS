@@ -28,7 +28,10 @@ static const struct acpi_device_id *acpi_match_id(
     return NULL;
 }
 
-static void acpi_device_parse_crs(aml_node_t *node){
+static int acpi_device_parse_crs(aml_node_t *node){
+    if(node->object.type != AML_OBJ_TYPE_DEVICE) return -EINVAL;
+    if(node->object.device.resources) return SUCCESS;
+
     aml_node_t *child = node->child;
 	while(child){
         if (strcmp(child->name, "_CRS") != 0) {
@@ -45,6 +48,7 @@ static void acpi_device_parse_crs(aml_node_t *node){
 
             if (!aml_parse_crs_buffer(&s, &node->object)) {
                 pr_err("ACPI: %s: Failed to parse CRS buffer for device %s\n", node->name, child->name);
+                return -EIO;
             }
         } else if (child->object.type == AML_OBJ_TYPE_METHOD) {
             aml_object_t res = {0};
@@ -62,13 +66,17 @@ static void acpi_device_parse_crs(aml_node_t *node){
                 aml_clean_object_contents(&res);
             }else{
                 pr_err("ACPI: %s: Failed to evaluate method CRS\n", node->name);
+                return -EIO;
             }
         } else {
             pr_err("ACPI: %s: Unsuported CRS type %d\n", node->name, child->object.type);
+            return -ENOTSUP;
         }
 
         child = child->peer;
     }
+
+    return SUCCESS;
 }
 
 void acpi_unregister_driver(struct acpi_driver *adrv)
@@ -142,7 +150,7 @@ static int acpi_bus_match(struct device *dev, struct device_driver *drv)
         if (!node || node->object.type != AML_OBJ_TYPE_DEVICE)
             return 0;
 
-        acpi_device_parse_crs(node);
+        if(acpi_device_parse_crs(node)) return 0;
         acpi_build_resources(&adev->dev, node->object.device.resources);
     }
 
@@ -163,6 +171,31 @@ int acpi_register_driver(struct acpi_driver *adrv)
 
     driver_register(&adrv->driver);
     return 0;
+}
+
+int acpi_parse_device_resources(aml_node_t *node){
+    return acpi_device_parse_crs(node);   
+}
+
+acpi_resource_t *acpi_node_get_resource(
+    aml_node_t *node,
+    acpi_resource_type_t type,
+    unsigned int idx
+){
+    if(!acpi_node_is(node, AML_OBJ_TYPE_DEVICE)) return NULL;
+
+    aml_object_t *obj = acpi_node_get_object(node);
+
+    unsigned int n = 0;
+	for (acpi_resource_t *r = obj->device.resources; r; r = r->next) {
+		if (r->type == type) {
+			if (n == idx)
+				return r;
+			n++;
+		}
+	}
+
+    return NULL;
 }
 
 static void acpi_register_device(aml_node_t *node){
@@ -220,4 +253,4 @@ static __init int acpi_bus_init(void)
     return 0;
 }
 
-subsys_initcall(acpi_bus_init);
+arch_initcall(acpi_bus_init);
