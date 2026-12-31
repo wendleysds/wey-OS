@@ -38,12 +38,12 @@ struct bus_type pci_bus_type = {
 	.match = pci_driver_match,
 };
 
-struct pci_bus *pci_alloc_bus(const struct pci_config_ops *ops){
+struct pci_bus *pci_alloc_bus(const struct pci_config *config){
 	struct pci_bus *bus = kzalloc(sizeof(struct pci_bus));
 	if (bus) {
 		INIT_LIST_HEAD(&bus->devices);
 		INIT_LIST_HEAD(&bus->node);
-		bus->config = ops;
+		bus->config = *config;
 	}
 
 	return bus;
@@ -79,7 +79,7 @@ int pci_register_driver(struct pci_driver *driver){
 }
 
 static __init int pci_init(void){
-	struct pci_bus *root = pci_alloc_bus(&pci_config_ops);
+	struct pci_bus *root = pci_alloc_bus(&pci_raw_config);
 	if (!root)
 		return -ENOMEM;
 

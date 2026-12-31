@@ -12,21 +12,21 @@ void init_serial(void){
 	for(int i = 0; i < 4; i++){
 		const uint16_t port = rdfs16(0x400 + i*2);
 		if (port > 0){
-			outb(port + 1, 0x00);
-			outb(port + 3, 0x80);
-			outb(port + 0, 0x03);
-			outb(port + 1, 0x00);
-			outb(port + 3, 0x03);
-			outb(port + 2, 0xC7);
-			outb(port + 4, 0x0B);
-			outb(port + 4, 0x1E);
-			outb(port + 0, 0xAE);
+			port_write8(port + 1, 0x00);
+			port_write8(port + 3, 0x80);
+			port_write8(port + 0, 0x03);
+			port_write8(port + 1, 0x00);
+			port_write8(port + 3, 0x03);
+			port_write8(port + 2, 0xC7);
+			port_write8(port + 4, 0x0B);
+			port_write8(port + 4, 0x1E);
+			port_write8(port + 0, 0xAE);
 
-			if(inb(port + 0) != 0xAE) {
+			if(port_read8(port + 0) != 0xAE) {
 				continue;
 			}
 
-			outb(port + 4, 0x0F);
+			port_write8(port + 4, 0x0F);
 			serial_port = port;
 			break;
 		}
@@ -73,8 +73,8 @@ static char* itoa(int value, char *buf, int radix) {
 
 static void serial_putchar(int ch){
 	if(serial_port){
-		while(!(inb(serial_port + 5) & 0x20));
-		outb(serial_port, ch);
+		while(!(port_read8(serial_port + 5) & 0x20));
+		port_write8(serial_port, ch);
 	}
 }
 

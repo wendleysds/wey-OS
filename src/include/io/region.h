@@ -1,8 +1,6 @@
 #ifndef _IO_REGION_H
 #define _IO_REGION_H
 
-#define PORT_NEW_API
-
 #include <io/ports.h>
 #include <io/mmio.h>
 

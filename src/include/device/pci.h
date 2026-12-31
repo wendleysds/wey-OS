@@ -3,6 +3,7 @@
 
 #include <sync/spinlock.h>
 #include <kernel/device.h>
+#include <io/region.h>
 #include <lib/list.h>
 
 #include <stdint.h>
@@ -233,14 +234,9 @@ struct pci_bar {
  * PCI configuration access
  */
 
-struct pci_config_ops {
-    uint8_t  (*read8) (uint8_t bus, uint8_t device, uint8_t function, uint8_t offset);
-    uint16_t (*read16) (uint8_t bus, uint8_t device, uint8_t function, uint8_t offset);
-    uint32_t (*read32) (uint8_t bus, uint8_t device, uint8_t function, uint8_t offset);
-
-    void (*write8) (uint8_t bus, uint8_t device, uint8_t function, uint8_t offset, uint8_t value);
-    void (*write16) (uint8_t bus, uint8_t device, uint8_t function, uint8_t offset, uint16_t value);
-    void (*write32) (uint8_t bus, uint8_t device, uint8_t function, uint8_t offset, uint32_t value);
+struct pci_config {
+    io_region_t data_region;
+    io_region_t address_region;
 };
 
 /*
@@ -276,7 +272,7 @@ struct pci_bus {
 
     struct pci_bus *parent;
 
-    const struct pci_config_ops *config;
+    struct pci_config config;
 
     struct list_head devices;
 

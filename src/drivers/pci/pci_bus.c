@@ -271,10 +271,11 @@ static int pci_parse_capabilities(struct pci_device* dev) {
 }
 
 static int pci_parse_device(struct pci_device* dev, uint8_t bus, uint8_t slot, uint8_t func) {
-	const struct pci_config_ops* ops = dev->bus->config;
+	dev->bus_num = bus;
+	dev->devfn = PCI_DEVFN(slot, func);
 
 	// Dword 0 (Offset 0x00): Vendor ID [0:15], Device ID [16:31]
-	uint32_t dw0 = ops->read32(bus, slot, func, 0x00);
+	uint32_t dw0 = pci_read32(dev, 0x00);
 	dev->vendor_id = (uint16_t)(dw0 & 0xFFFF);
 
 	// Check if device exist
@@ -283,23 +284,20 @@ static int pci_parse_device(struct pci_device* dev, uint8_t bus, uint8_t slot, u
 	dev->device_id = (uint16_t)(dw0 >> 16);
 	if (dev->device_id == 0xFFFF || dev->device_id == 0x0000) return 1;
 
-	dev->bus_num = bus;
-	dev->devfn = PCI_DEVFN(slot, func);
-
 	// Dword 1 (Offset 0x04): Command [0:15], Status [16:31]
-	uint32_t dw1 = ops->read32(bus, slot, func, 0x04);
+	uint32_t dw1 = pci_read32(dev, 0x04);
 	dev->command = (uint16_t)(dw1 & 0xFFFF);
 	dev->status  = (uint16_t)(dw1 >> 16);
 
 	// Dword 2 (Offset 0x08): Revision [0:7], Prog IF [8:15], Subclass [16:23], Class [24:31]
-	uint32_t dw2 = ops->read32(bus, slot, func, 0x08);
+	uint32_t dw2 = pci_read32(dev, 0x08);
 	dev->revision	= (uint8_t)(dw2 & 0xFF);
 	dev->prog_if	= (uint8_t)((dw2 >> 8) & 0xFF);
 	dev->subclass	= (uint8_t)((dw2 >> 16) & 0xFF);
 	dev->class_code = (uint8_t)((dw2 >> 24) & 0xFF);
 
 	// Dword 3 (Offset 0x0C): Cache Line Size [0:7], Latency Timer [8:15], Header Type [16:23], BIST [24:31]
-	uint32_t dw3 = ops->read32(bus, slot, func, 0x0C);
+	uint32_t dw3 = pci_read32(dev, 0x0C);
 	dev->cache_line_size = (uint8_t)(dw3 & 0xFF);
 	dev->latency_timer   = (uint8_t)((dw3 >> 8) & 0xFF);
 	dev->header_type     = (uint8_t)((dw3 >> 16) & 0xFF);
@@ -444,7 +442,7 @@ int pci_scan_bridge(struct pci_bus *parent, struct pci_device *dev){
 		return 0;
 	}
 
-	struct pci_bus *child = pci_alloc_bus(parent->config);
+	struct pci_bus *child = pci_alloc_bus(&parent->config);
 	if (!child)
 		return -ENOMEM;
 

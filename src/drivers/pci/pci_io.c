@@ -7,64 +7,65 @@
 #define PCI_LEGACY_ADDRESS_PORT 0xCF8
 #define PCI_LEGACY_DATA_PORT    0xCFC
 
-static inline void pci_encode_address(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset){
-	uint32_t address = (uint32_t)(
+// Use legacy by defaul
+struct pci_config pci_raw_config = {
+	.address_region = {
+		.type = IO_TYPE_PIO,
+		.pio_base = PCI_LEGACY_ADDRESS_PORT,
+	},
+	.data_region = {
+		.type = IO_TYPE_PIO,
+		.pio_base = PCI_LEGACY_DATA_PORT,
+	}
+};
+
+void pci_set_raw_config(const struct pci_config *config) {
+	pci_raw_config = *config;
+}
+
+static void pci_prepare_operation(const struct pci_config *config, uint8_t bus, uint8_t device, uint8_t function, uint16_t offset){
+	const uint32_t address = (uint32_t)(
 		((uint32_t)bus << 16) |
 		((uint32_t)(device & 0x1F) << 11) |
 		((uint32_t)(function & 0x07) << 8) |
 		(offset & 0xFC) |
 		((uint32_t)0x80000000)
 	);
-	
-	outl(PCI_LEGACY_ADDRESS_PORT, address);
+	io_write32(&config->address_region, 0, address);
 }
 
-static uint32_t pci_config_legacy_read_32(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) {
-	pci_encode_address(bus, slot, func, offset);
-	return inl(PCI_LEGACY_DATA_PORT);
+static void pci_config_write32(const struct pci_config *config, uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint32_t value){
+	pci_prepare_operation(config, bus, device, function, offset);
+	io_write32(&config->data_region, 0, value);
 }
 
-static uint16_t pci_config_legacy_read_16(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) {
-	pci_encode_address(bus, slot, func, offset);
-	return inw(PCI_LEGACY_DATA_PORT);
+static void pci_config_write16(const struct pci_config *config, uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint16_t value){
+	pci_prepare_operation(config, bus, device, function, offset);
+	io_write16(&config->data_region, 0, value);
 }
 
-static uint8_t pci_config_legacy_read_8(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) {
-	pci_encode_address(bus, slot, func, offset);
-	return inb(PCI_LEGACY_DATA_PORT);
-}	
-
-static void pci_config_legacy_write_32(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset, uint32_t value){
-	pci_encode_address(bus, slot, func, offset);
-	outl(PCI_LEGACY_DATA_PORT, value);
+static void pci_config_write8(const struct pci_config *config, uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint8_t value){
+	pci_prepare_operation(config, bus, device, function, offset);
+	io_write8(&config->data_region, 0, value);
 }
 
-static void pci_config_legacy_write_16(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset, uint16_t value){
-	pci_encode_address(bus, slot, func, offset);
-	outw(PCI_LEGACY_DATA_PORT, value);
+static uint32_t pci_config_read32(const struct pci_config *config, uint8_t bus, uint8_t device, uint8_t function, uint16_t offset){
+	pci_prepare_operation(config, bus, device, function, offset);
+	return io_read32(&config->data_region, 0);
 }
 
-static void pci_config_legacy_write_8(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset, uint8_t value){
-	pci_encode_address(bus, slot, func, offset);
-	outb(PCI_LEGACY_DATA_PORT, value);
+static uint16_t pci_config_read16(const struct pci_config *config, uint8_t bus, uint8_t device, uint8_t function, uint16_t offset){
+	pci_prepare_operation(config, bus, device, function, offset);
+	return io_read16(&config->data_region, 0);
 }
 
-// Use legacy by defaul
-struct pci_config_ops pci_config_ops = {
-	.read8   = pci_config_legacy_read_8,
-	.read16  = pci_config_legacy_read_16,
-	.read32  = pci_config_legacy_read_32,
-	.write8  = pci_config_legacy_write_8,
-	.write16 = pci_config_legacy_write_16,
-	.write32 = pci_config_legacy_write_32
-};
-
-void pci_set_config_ops(const struct pci_config_ops *ops) {
-	memcpy(&pci_config_ops, ops, sizeof(struct pci_config_ops));
+static uint8_t pci_config_read8(const struct pci_config *config, uint8_t bus, uint8_t device, uint8_t function, uint16_t offset){
+	pci_prepare_operation(config, bus, device, function, offset);
+	return io_read8(&config->data_region, 0);
 }
 
 uint8_t pci_read8(struct pci_device *dev, uint16_t offset){
-	return dev->bus->config->read8(
+	return pci_config_read8(&dev->bus->config,
 		dev->bus_num,
 		PCI_SLOT(dev->devfn),
 		PCI_FUNC(dev->devfn),
@@ -73,7 +74,7 @@ uint8_t pci_read8(struct pci_device *dev, uint16_t offset){
 }
 
 uint16_t pci_read16(struct pci_device *dev, uint16_t offset){
-	return dev->bus->config->read16(
+	return pci_config_read16(&dev->bus->config,
 		dev->bus_num,
 		PCI_SLOT(dev->devfn),
 		PCI_FUNC(dev->devfn),
@@ -82,7 +83,7 @@ uint16_t pci_read16(struct pci_device *dev, uint16_t offset){
 }
 
 uint32_t pci_read32(struct pci_device *dev, uint16_t offset){
-	return dev->bus->config->read32(
+	return pci_config_read32(&dev->bus->config,
 		dev->bus_num,
 		PCI_SLOT(dev->devfn),
 		PCI_FUNC(dev->devfn),
@@ -91,7 +92,7 @@ uint32_t pci_read32(struct pci_device *dev, uint16_t offset){
 }
 
 void pci_write8(struct pci_device *dev, uint16_t offset, uint8_t value){
-	dev->bus->config->write8(
+	pci_config_write8(&dev->bus->config,
 		dev->bus_num,
 		PCI_SLOT(dev->devfn),
 		PCI_FUNC(dev->devfn),
@@ -101,7 +102,7 @@ void pci_write8(struct pci_device *dev, uint16_t offset, uint8_t value){
 }
 
 void pci_write16(struct pci_device *dev, uint16_t offset, uint16_t value){
-	dev->bus->config->write16(
+	pci_config_write16(&dev->bus->config,
 		dev->bus_num,
 		PCI_SLOT(dev->devfn),
 		PCI_FUNC(dev->devfn),
@@ -111,7 +112,7 @@ void pci_write16(struct pci_device *dev, uint16_t offset, uint16_t value){
 }
 
 void pci_write32(struct pci_device *dev, uint16_t offset, uint32_t value){
-	dev->bus->config->write32(
+	pci_config_write32(&dev->bus->config,
 		dev->bus_num,
 		PCI_SLOT(dev->devfn),
 		PCI_FUNC(dev->devfn),
@@ -122,25 +123,25 @@ void pci_write32(struct pci_device *dev, uint16_t offset, uint32_t value){
 
 // Raw functions
 void pci_raw_write32(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint32_t value){
-	pci_config_ops.write32(bus, device, function, offset, value);
+	return pci_config_write32(&pci_raw_config, bus, device, function, offset, value);
 }
 
 void pci_raw_write16(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint16_t value){
-	pci_config_ops.write16(bus, device, function, offset, value);
+	return pci_config_write16(&pci_raw_config, bus, device, function, offset, value);
 }
 
 void pci_raw_write8(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint8_t value){
-	pci_config_ops.write8(bus, device, function, offset, value);
+	return pci_config_write8(&pci_raw_config, bus, device, function, offset, value);
 }
 
 uint32_t pci_raw_read32(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset){
-	return pci_config_ops.read32(bus, device, function, offset);
+	return pci_config_read32(&pci_raw_config, bus, device, function, offset);
 }
 
 uint16_t pci_raw_read16(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset){
-	return pci_config_ops.read16(bus, device, function, offset);
+	return pci_config_read16(&pci_raw_config, bus, device, function, offset);
 }
 
 uint8_t pci_raw_read8(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset){
-	return pci_config_ops.read8(bus, device, function, offset);
+	return pci_config_read8(&pci_raw_config, bus, device, function, offset);
 }

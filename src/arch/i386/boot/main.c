@@ -122,8 +122,8 @@ void main(){
 	interrupts_disabled = 1;
 
 	// mask all interrupts
-	outb_p(0xFF, 0x21);
-	outb_p(0xFF, 0xA1);
+	port_write8_p(0xFF, 0x21);
+	port_write8_p(0xFF, 0xA1);
 
 	// setup idt
 	printf("Loading IDT...\n");

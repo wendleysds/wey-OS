@@ -11,7 +11,7 @@
 #define MAX_8042_FF 32
 
 static inline void io_delay(void){
-	inb(0x80);
+	port_read8(0x80);
 }
 
 static int empty_8042(void)
@@ -21,14 +21,14 @@ static int empty_8042(void)
 	int ffs   = MAX_8042_FF;
 
 	while (loops--) {
-		status = inb_p(0x64);
+		status = port_read8_p(0x64);
 		if (status == 0xFF) {
 			if (!--ffs)
 				return 1; // Assume no KBC present
 		}
 
 		if (status & 1) {
-			inb_p(0x60);
+			port_read8_p(0x60);
 		} else if (!(status & 2)) {
 			return 0;
 		}
@@ -81,21 +81,21 @@ static void from_bios(void){
 static void from_kbd_controller(void){
 	empty_8042();
 
-	outb(0xd1, 0x64); // Write command
+	port_write8(0xd1, 0x64); // Write command
 	empty_8042();
 
-	outb(0xdf, 0x60); // a20
+	port_write8(0xdf, 0x60); // a20
 	empty_8042();
 
-	outb(0xff, 0x64); // NULL command
+	port_write8(0xff, 0x64); // NULL command
 	empty_8042();
 }
 
 static void from_port(void){
-	uint8_t port_a = inb(0x92);
+	uint8_t port_a = port_read8(0x92);
 	port_a |= 0x02;
 	port_a &= ~0x01; // disable reset
-	outb(port_a, 0x92);
+	port_write8(port_a, 0x92);
 }
 
 int enable_a20(void){

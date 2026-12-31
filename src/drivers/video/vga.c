@@ -24,10 +24,10 @@ static uint8_t vga_cursor_enabled = 1;
 
 static void vga_set_origin(unsigned int origin){
 	vga_origin = origin;
-	outb(vga_reg_port, VGA_CRTC_START_HI);
-	outb(vga_reg_val, (origin >> 8) & 0xFF);
-	outb(vga_reg_port, VGA_CRTC_START_LO);
-	outb(vga_reg_val, origin & 0xFF);
+	port_write8(vga_reg_port, VGA_CRTC_START_HI);
+	port_write8(vga_reg_val, (origin >> 8) & 0xFF);
+	port_write8(vga_reg_port, VGA_CRTC_START_LO);
+	port_write8(vga_reg_val, origin & 0xFF);
 }
 
 static inline volatile uint16_t *vga_cell(unsigned int cell){
@@ -111,22 +111,22 @@ static void vga_cursor(struct vt_data *vt, uint8_t enabled){
 
 	if (enabled) {
 		const unsigned long pos = vga_origin + vt->state.y * vga_num_columns + vt->state.x;
-		outb(vga_reg_port, VGA_CRTC_CURSOR_LO);
-		outb(vga_reg_val, (uint8_t)(pos & 0xFF));
-		outb(vga_reg_port, VGA_CRTC_CURSOR_HI);
-		outb(vga_reg_val, (uint8_t)((pos >> 8) & 0xFF));
+		port_write8(vga_reg_port, VGA_CRTC_CURSOR_LO);
+		port_write8(vga_reg_val, (uint8_t)(pos & 0xFF));
+		port_write8(vga_reg_port, VGA_CRTC_CURSOR_HI);
+		port_write8(vga_reg_val, (uint8_t)((pos >> 8) & 0xFF));
 	}
 
 	if (enabled == vga_cursor_enabled)
 		return;
 
-	outb(vga_reg_port, VGA_CRTC_CURSOR_START);
+	port_write8(vga_reg_port, VGA_CRTC_CURSOR_START);
 	if (enabled) {
-		outb(vga_reg_val, (inb(vga_reg_val) & 0xC0) | CURSOR_START);
-		outb(vga_reg_port, VGA_CRTC_CURSOR_END);
-		outb(vga_reg_val, (inb(vga_reg_val) & 0xE0) | CUSOR_END);
+		port_write8(vga_reg_val, (port_read8(vga_reg_val) & 0xC0) | CURSOR_START);
+		port_write8(vga_reg_port, VGA_CRTC_CURSOR_END);
+		port_write8(vga_reg_val, (port_read8(vga_reg_val) & 0xE0) | CUSOR_END);
 	} else {
-		outb(vga_reg_val, 0x20);
+		port_write8(vga_reg_val, 0x20);
 	}
 
 	vga_cursor_enabled = enabled;

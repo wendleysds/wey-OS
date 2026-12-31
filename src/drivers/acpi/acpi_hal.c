@@ -52,12 +52,12 @@ static bool mmio_write(uint64_t addr, size_t width, uint64_t val){
 
 static bool io_read(uint16_t port, size_t width, uint64_t *out){
 	switch(width){
-        case 1: *out = inb(port); break;
-        case 2: *out = inw(port); break;
-        case 4: *out = inl(port); break;
+        case 1: *out = port_read8(port); break;
+        case 2: *out = port_read16(port); break;
+        case 4: *out = port_read32(port); break;
         case 8: {
-            uint32_t low = inl(port);
-            uint32_t high = inl(port + 4);
+            uint32_t low = port_read32(port);
+            uint32_t high = port_read32(port + 4);
             *out = (uint64_t)high << 32 | low;
             break;
         }
@@ -68,14 +68,14 @@ static bool io_read(uint16_t port, size_t width, uint64_t *out){
 
 static bool io_write(uint16_t port, size_t width, uint64_t val){
 	switch(width){
-        case 1: outb(port, val); break;
-        case 2: outw(port, val); break;
-        case 4: outl(port, val); break;
+        case 1: port_write8(port, val); break;
+        case 2: port_write16(port, val); break;
+        case 4: port_write32(port, val); break;
         case 8: {
             uint32_t low = (uint32_t)val;
             uint32_t high = (uint32_t)(val >> 32);
-            outl(port, low);
-            outl(port + 4, high);
+            port_write32(port, low);
+            port_write32(port + 4, high);
             break;
         }
         default: return false;

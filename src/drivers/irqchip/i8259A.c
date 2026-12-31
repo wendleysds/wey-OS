@@ -5,8 +5,6 @@
 #include <def/errno.h>
 
 #include <arch/i386/pic.h>
-
-#define PORT_NEW_API
 #include <io/ports.h>
 
 #define PIC1_BASE         0x20

@@ -7,8 +7,6 @@
 
 #include <arch/i386/lapic.h>
 
-#define PORT_NEW_API
-#include <io/ports.h>
 #include <io/mmio.h>
 #include <mm/iomem.h>
 #include <def/errno.h>
