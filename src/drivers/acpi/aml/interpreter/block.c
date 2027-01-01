@@ -192,8 +192,11 @@ static bool aml_exec_store(aml_exec_ctx_t *ctx, aml_stream_t *s) {
         return aml_store_field(target, &val);
     }
 
-    *target = val;
-    return true;
+    aml_clean_object_contents(target);
+    bool ret = aml_clone_object(&val, target);
+    aml_clean_object_contents(&val);
+
+    return ret;
 }
 
 static bool aml_exec_if(aml_exec_ctx_t *ctx, aml_stream_t *s) {

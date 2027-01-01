@@ -1,5 +1,6 @@
+#include <kernel/acpi/namespace.h>
+
 #include "../internal/interpreter.h"
-#include "../internal/namespace.h"
 #include "../internal/opcodes.h"
 #include "../internal/stream.h"
 #include "../internal/parser.h"
@@ -218,8 +219,8 @@ bool aml_eval_term(aml_exec_ctx_t *ctx, aml_stream_t *s, aml_object_t *out) {
             aml_debug("term: Fail to resolve target: %#02x (%s)\n", op, aml_opcode_to_string(op));
             return false;
         }
-        *out = *target;
-        return true;
+
+        return aml_clone_object(target, out);
     }
 
     char path[ACPI_NODE_NAME_MAX] = {0};
@@ -252,6 +253,5 @@ bool aml_eval_term(aml_exec_ctx_t *ctx, aml_stream_t *s, aml_object_t *out) {
         return true;
     }
 
-    *out = node->object;
-    return true;
+    return aml_clone_object(&node->object, out);
 }

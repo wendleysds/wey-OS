@@ -24,5 +24,6 @@ bool aml_exec_block(aml_exec_ctx_t *ctx, aml_stream_t *s);
 bool aml_eval_term(aml_exec_ctx_t *ctx, aml_stream_t *s, aml_object_t *out);
 
 aml_object_t *aml_resolve_target(aml_exec_ctx_t *ctx, aml_stream_t *s);
+bool aml_clone_object(const aml_object_t *src, aml_object_t *dst);
 
 #endif // __AML_INTERNAL_INTERPRETER_H

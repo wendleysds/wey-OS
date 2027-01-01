@@ -5,6 +5,7 @@
 
 #include "../internal/helpers.h"
 #include "../internal/stream.h"
+#include "../internal/namespace.h"
 #include "../internal/parser.h"
 #include "../internal/debug.h"
 #include "../internal/io.h"
@@ -197,5 +198,68 @@ bool aml_parse_obj_to_u64(const aml_object_t *obj, uint64_t *out_val){
         default:
 			aml_debug("Object type not supported: %d\n", obj->type);
             return false;
+    }
+}
+
+bool aml_clone_object(const aml_object_t *src, aml_object_t *dst) {
+    if (!src || !dst) return false;
+    *dst = *src;
+
+	INIT_LIST_HEAD(&dst->node);
+    switch (src->type) {
+        case AML_OBJ_TYPE_BUFFER:
+            if (src->buffer.length > 0 && src->buffer.data) {
+                uint8_t *copy = (uint8_t *)kmalloc(src->buffer.length);
+                if (!copy) {
+                    dst->buffer.data = NULL;
+                    dst->buffer.length = 0;
+                    return false;
+                }
+                memcpy(copy, src->buffer.data, src->buffer.length);
+                dst->buffer.data = copy;
+            } else {
+                dst->buffer.data = NULL;
+                dst->buffer.length = 0;
+            }
+            return true;
+
+        case AML_OBJ_TYPE_STRING:
+            if (src->string) {
+                size_t len = strlen(src->string);
+                char *copy = (char *)kmalloc(len + 1);
+                if (!copy) {
+                    dst->string = NULL;
+                    return false;
+                }
+                memcpy(copy, src->string, len + 1);
+                dst->string = copy;
+            }
+            return true;
+
+        case AML_OBJ_TYPE_PACKAGE: {
+            INIT_LIST_HEAD(&dst->package.list);
+            dst->package.count = 0;
+
+            aml_object_t *elem;
+            list_for_each_entry(elem, &src->package.list, node) {
+                aml_object_t *copy = (aml_object_t *)kmalloc(sizeof(*copy));
+                if (!copy) {
+                    aml_clean_object_contents(dst);
+                    return false;
+                }
+                if (!aml_clone_object(elem, copy)) {
+                    kfree(copy);
+                    aml_clean_object_contents(dst);
+                    return false;
+                }
+                INIT_LIST_HEAD(&copy->node);
+                list_add_tail(&copy->node, &dst->package.list);
+                dst->package.count++;
+            }
+            return true;
+        }
+
+        default:
+            return true;
     }
 }
